@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Languages,
   Search,
+  Scissors,
   Users,
   User,
   LogOut,
@@ -73,6 +74,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'training',
       label: t.sidebar.navTraining,
       icon: Target,
+    },
+    {
+      id: 'cutting',
+      label: 'Cutting',
+      icon: Scissors,
     },
     {
       id: 'search',

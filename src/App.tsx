@@ -7,6 +7,7 @@ import { MultiSkillDevelopmentTab } from './components/MultiSkillDevelopmentTab'
 import { OverallDashboardTab } from './components/OverallDashboardTab';
 import { UserSearchTab } from './components/UserSearchTab';
 import { UserManagementTab } from './components/UserManagementTab';
+import { CuttingTab } from './components/CuttingTab';
 import { LoginPage } from './components/LoginPage';
 import { ProfileModal } from './components/ProfileModal';
 import { WelcomeModal } from './components/WelcomeModal';
@@ -26,7 +27,9 @@ import {
 } from './utils/ieCalculations';
 import { fetchDirectFromGoogleSheets, getStoredOperatorsCache } from './utils/sheetParser';
 import { getStoredAuthUser, setStoredAuthUser, clearStoredAuthUser } from './utils/authService';
+import { canEditDepartment } from './utils/departments';
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { buildCurrentOperationMap } from './utils/currentOperation';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredAuthUser());
@@ -44,8 +47,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>('overall');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
-  // Derive userRole from authenticated user
-  const userRole = currentUser?.role || 'viewer';
 
   // Factory authorization restriction based on currentUser.defaultView (Tampilan Default di User Management)
   // Apabila defaultView adalah factory spesifik (misal 'Factory 1'), pengguna hanya diizinkan melihat factory tersebut.
@@ -57,6 +58,14 @@ export default function App() {
     }
     return normalizeFactoryName(trimmed);
   }, [currentUser?.defaultView]);
+
+  // Role efektif untuk Sewing: admin master, atau editor yang memegang departemen sewing di factory-nya.
+  // (SkillMatrixTab tidak perlu diubah: ia hanya membaca 'editor' / 'admin master' / 'viewer'.)
+  const userRole = useMemo(() => {
+    if (!currentUser) return 'viewer';
+    if (currentUser.role === 'admin master') return 'admin master';
+    return canEditDepartment(currentUser, 'sewing', userRestrictedFactory) ? 'editor' : 'viewer';
+  }, [currentUser, userRestrictedFactory]);
 
   // Sync selected factory when currentUser or defaultView changes
   useEffect(() => {
@@ -71,7 +80,7 @@ export default function App() {
   // jika sebelumnya bernilai 'All Factory', agar tidak menggabungkan Line 1 dari semua pabrik
   useEffect(() => {
     if (userRestrictedFactory) return;
-    if (activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users') {
+    if (activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting') {
       if (!selectedFactory || /^all(\s*factory|\s*factories)?$/i.test(String(selectedFactory).trim())) {
         setSelectedFactory('Factory 1');
       }
@@ -417,6 +426,12 @@ export default function App() {
     return operators.filter((op) => normalizeFactoryName(op.factory).toLowerCase() === target);
   }, [operators, userRestrictedFactory]);
 
+    // Current Operation per NIK: record dengan tanggal paling akhir di bulan terpilih (terisolasi, bukan data peak)
+  const currentOpMap = useMemo(
+    () => buildCurrentOperationMap(userAccessibleOperators, selectedMonth, selectedYear),
+    [userAccessibleOperators, selectedMonth, selectedYear]
+  );
+
   // Available factories yang diizinkan untuk pengguna
   const effectiveAvailableFactories = useMemo(() => {
     if (userRestrictedFactory) {
@@ -456,7 +471,7 @@ export default function App() {
   const displayedOperators = useMemo(() => {
     const isAll = !selectedFactory || /^all(\s*factory|\s*factories)?$/i.test(String(selectedFactory).trim());
     const facToUse = userRestrictedFactory || (
-      isAll && activeTab !== 'overall'
+      isAll && activeTab !== 'overall' && activeTab !== 'cutting'
         ? 'Factory 1'
         : selectedFactory
     );
@@ -580,7 +595,7 @@ export default function App() {
         )}
 
         {/* METRICS KPI SUMMARY ROW - Only displayed on line-specific tabs */}
-        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && (
+        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting' && (
           <MetricsOverview
             operators={displayedOperators}
             selectedLine={selectedLine}
@@ -625,7 +640,13 @@ export default function App() {
               onAddOperator={handleAddOperator}
               onUpdateOperator={handleUpdateOperator}
               onDeleteOperator={handleDeleteOperator}
-              userRole={userRole}
+              userRole={
+                currentUser?.role === 'admin master'
+                  ? 'admin master'
+                  : canEditDepartment(currentUser, 'sewing', userRestrictedFactory)
+                  ? 'editor'
+                  : 'viewer'
+              }
               selectedLine={selectedLine}
               selectedFactory={
                 userRestrictedFactory || (
@@ -637,6 +658,7 @@ export default function App() {
               selectedMonth={selectedMonth}
               selectedYear={selectedYear}
               lineLeaders={lineLeaders}
+              currentOpMap={currentOpMap}
             />
           )}
 
@@ -654,6 +676,16 @@ export default function App() {
               selectedMonth={selectedMonth}
               selectedYear={selectedYear}
               lineLeaders={lineLeaders}
+            />
+          )}
+
+          {activeTab === 'cutting' && currentUser && (
+            <CuttingTab
+              currentUser={currentUser}
+              selectedFactory={userRestrictedFactory || selectedFactory}
+              restrictedFactory={userRestrictedFactory}
+              selectedMonth={selectedMonth}
+              selectedYear={selectedYear}
             />
           )}
 

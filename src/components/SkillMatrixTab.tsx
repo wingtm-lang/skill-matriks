@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Search, 
   Plus, 
@@ -47,6 +48,9 @@ import {
   normalizeFactoryName,
   normalizeLineName
 } from '../utils/ieCalculations';
+import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import type { MachineColumnType } from '../utils/ieCalculations';
+import { CURRENT_OP_SHOW_LAST_RECORD_POINTS, CurrentOpSnapshot, currentOpKey } from '../utils/currentOperation';
 import { getGradeFromRate, GRADE_BENCHMARKS } from '../data/mockData';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -75,6 +79,8 @@ interface SkillMatrixTabProps {
   selectedMonth?: number;
   selectedYear?: number;
   lineLeaders?: LineLeader[];
+  /** Snapshot Current Operation per NIK (record terakhir di bulan terpilih). Terisolasi dari perhitungan lain. */
+  currentOpMap?: Map<string, CurrentOpSnapshot>;
 }
 
 export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
@@ -88,6 +94,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
   selectedMonth = 9,
   selectedYear = 2026,
   lineLeaders,
+  currentOpMap,
 }) => {
   const { t, language } = useLanguage();
   const roleClean = String(userRole || 'viewer').toLowerCase();
@@ -106,6 +113,9 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isPointInfoOpen, setIsPointInfoOpen] = useState(false);
+
+  // Halaman di belakang jendela tambah/edit operator dan Point Rating System tidak bisa di-scroll
+  useBodyScrollLock(isAddModalOpen || isEditModalOpen || isPointInfoOpen);
 
   // Form state for add/edit
   const [formData, setFormData] = useState<Partial<Operator>>({});
@@ -246,15 +256,15 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
         }
         else if (sortField === 'multiskill') { valA = getOperatorMultiSkillCount(a); valB = getOperatorMultiSkillCount(b); }
         else if (sortField === 'currentOperation') {
-          valA = (a.process || a.currentOperation || '').toLowerCase();
-          valB = (b.process || b.currentOperation || '').toLowerCase();
+          valA = (currentOpMap?.get(currentOpKey(a))?.process ?? (a.process || a.currentOperation || '')).toLowerCase();
+          valB = (currentOpMap?.get(currentOpKey(b))?.process ?? (b.process || b.currentOperation || '')).toLowerCase();
         }
 
         if (valA < valB) return sortAsc ? -1 : 1;
         if (valA > valB) return sortAsc ? 1 : -1;
         return 0;
       });
-  }, [operators, searchTerm, machineFilter, multiskillOnly, selectedGrade, sortField, sortAsc, selectedMonth, selectedYear]);
+  }, [operators, searchTerm, machineFilter, multiskillOnly, selectedGrade, sortField, sortAsc, selectedMonth, selectedYear, currentOpMap]);
 
   // Hitung distribusi grade dari seluruh operator aktif di line
   const gradeCounts = useMemo(() => {
@@ -554,7 +564,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       const totalPts = getOperatorTotalPoints(op);
       const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER';
       const grade = getGradeFromTotalPoints(totalPts, isHelper);
-      const curOp = (op.process || op.currentOperation || '-').replace(/"/g, '""');
+      const curOp = (currentOpMap?.get(currentOpKey(op))?.process ?? (op.process || op.currentOperation || '-')).replace(/"/g, '""');
       return [
         idx + 1,
         `"${op.nik}"`,
@@ -1032,7 +1042,12 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                   const gradeInfo = getGradeFromTotalPoints(totalPoints, isHelper);
                   const isHelperOperator = isHelper || gradeInfo.grade === 'HELPER' || totalPoints <= 0;
                   const multiCount = getOperatorMultiSkillCount(op);
-                  const activeMachine = getOperatorActiveMachineColumn(op);
+                  // Current Operation: record terakhir di bulan terpilih (terisolasi dari data peak)
+                  const curOpSnap = currentOpMap?.get(currentOpKey(op));
+                  const curOpText = curOpSnap?.process ?? (op.process || op.currentOperation || '');
+                  const activeMachine: MachineColumnType | null = curOpSnap ? curOpSnap.activeColumn : getOperatorActiveMachineColumn(op);
+                  const cellPoint = (col: MachineColumnType, peak: number | null | undefined) =>
+                    curOpSnap && CURRENT_OP_SHOW_LAST_RECORD_POINTS && curOpSnap.activeColumn === col ? curOpSnap.points : peak;
 
                   return (
                     <tr 
@@ -1070,10 +1085,13 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
                       {/* Current Operation */}
                       <td className="py-3 px-4 text-left text-xs text-gray-700 font-medium min-w-[200px]">
-                        {(op.process && op.process !== '-') || (op.currentOperation && op.currentOperation !== '-') ? (
-                          <div className="flex items-center gap-1.5" title={op.process || op.currentOperation}>
+                        {curOpText && curOpText !== '-' ? (
+                          <div
+                            className="flex items-center gap-1.5"
+                            title={curOpSnap?.date ? `${curOpText} (${language === 'id' ? 'data terakhir' : 'last record'}: ${curOpSnap.date})` : curOpText}
+                          >
                             <span className="font-semibold text-gray-800 group-hover:text-[#2AAFA3] transition-colors leading-snug">
-                              {op.process || op.currentOperation}
+                              {curOpText}
                             </span>
                           </div>
                         ) : (
@@ -1082,12 +1100,12 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       </td>
 
                       {/* Machine Rates - Border vertikal proporsional border-gray-150 (weight-150) */}
-                      <td className="py-2.5 px-2 text-center border-l border-r border-gray-150 w-28">{renderCellPointBadge(op.lockstitch, activeMachine === 'LOCKSTITCH', isHelperOperator)}</td>
-                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(op.overlock, activeMachine === 'OVERLOCK', isHelperOperator)}</td>
-                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(op.flatseam, activeMachine === 'FLATSEAM', isHelperOperator)}</td>
-                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(op.special, activeMachine === 'SPECIAL', isHelperOperator)}</td>
-                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(op.buttonHole, activeMachine === 'BUTTON_HOLE', isHelperOperator)}</td>
-                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(op.buttonSet, activeMachine === 'BUTTON_SET', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-l border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('LOCKSTITCH', op.lockstitch), activeMachine === 'LOCKSTITCH', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('OVERLOCK', op.overlock), activeMachine === 'OVERLOCK', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('FLATSEAM', op.flatseam), activeMachine === 'FLATSEAM', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('SPECIAL', op.special), activeMachine === 'SPECIAL', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('BUTTON_HOLE', op.buttonHole), activeMachine === 'BUTTON_HOLE', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('BUTTON_SET', op.buttonSet), activeMachine === 'BUTTON_SET', isHelperOperator)}</td>
 
                       {/* Multiskill Count */}
                       <td className="py-3 px-4 text-center">
@@ -1173,15 +1191,11 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       </div>
 
       {/* ADD / EDIT MODAL */}
-      {(isAddModalOpen || isEditModalOpen) && (
-        <div className={`fixed inset-0 bg-[#304848]/40 backdrop-blur-xs z-50 flex justify-center ${
-          isAddModalOpen ? 'items-start pt-[20px] px-4 pb-4 overflow-y-auto' : 'items-center p-4'
-        }`}>
-          <div className={`bg-white border border-[#E0E8E8] rounded-[24px] max-w-xl w-full p-6 shadow-2xl animate-fade-in overflow-y-auto ${
-            isAddModalOpen ? 'max-h-[calc(100vh-40px)]' : 'max-h-[90vh]'
-          }`}>
+      {(isAddModalOpen || isEditModalOpen) && createPortal(
+        <div className="fixed inset-0 bg-[#304848]/40 backdrop-blur-xs z-50 flex items-center justify-center p-3 overflow-hidden" role="dialog" aria-modal="true">
+          <div className="bg-white border border-[#E0E8E8] rounded-[24px] max-w-5xl w-full max-h-[calc(100dvh-1.5rem)] p-5 shadow-2xl animate-fade-in overflow-y-auto">
             
-            <div className="flex items-center justify-between pb-4 border-b border-[#E0E8E8] mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E0E8E8] mb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#D9F1EF] text-[#2AAFA3] flex items-center justify-center font-bold">
                   <User className="w-4 h-4" />
@@ -1203,8 +1217,10 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={isAddModalOpen ? handleSaveAdd : handleSaveEdit} className="space-y-4">
+            <form onSubmit={isAddModalOpen ? handleSaveAdd : handleSaveEdit} className="space-y-3">
               
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
+              <div className="space-y-3 min-w-0">
               {/* NIK & SEARCH BAR */}
               <div>
                 <label className="block text-xs font-semibold text-[#506868] mb-1">
@@ -1441,6 +1457,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                 </div>
               </div>
 
+              </div>
+              <div className="space-y-3 min-w-0">
               {/* DETAIL OPERASI & SPESIFIKASI MESIN GARMEN (KOLOM C, H, I, J, Q) */}
               <div className="p-3 bg-slate-50/80 border border-slate-200 rounded-xl space-y-2.5 text-xs">
                 <h4 className="font-bold text-[#304848] flex items-center gap-1.5">
@@ -1638,8 +1656,11 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
 
 
+              </div>
+              </div>
+
               {/* Form Action Buttons */}
-              <div className="pt-4 border-t border-[#E0E8E8] flex items-center justify-end space-x-2">
+              <div className="pt-3 border-t border-[#E0E8E8] flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1675,7 +1696,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
             </form>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* RESIGN CONFIRMATION MODAL */}
@@ -1745,13 +1767,15 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       )}
 
       {/* IE POINT SYSTEM INFORMATION MODAL */}
-      {isPointInfoOpen && (
+      {isPointInfoOpen && createPortal(
         <div 
-          className="fixed inset-0 bg-[#304848]/40 backdrop-blur-xs z-50 flex items-start justify-center pt-[100pt] p-4 overflow-y-auto"
+          className="fixed inset-0 bg-[#304848]/40 backdrop-blur-xs z-50 flex justify-center p-3 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setIsPointInfoOpen(false)}
         >
           <div 
-            className="bg-white border border-[#E0E8E8] rounded-[24px] max-w-4xl w-full p-5 sm:p-6 shadow-2xl animate-fade-in mb-8"
+            className="bg-white border border-[#E0E8E8] rounded-[24px] max-w-4xl w-full p-5 sm:p-6 shadow-2xl animate-fade-in my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1933,7 +1957,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               </div>
               <ul className="list-disc list-inside space-y-1 text-[11px] text-[#64748B] pl-1">
                 <li>Setiap jenis mesin memiliki batas penilaian maksimal <strong>3 Poin</strong> per operator.</li>
-                <li><strong>Grade Operator</strong> dihitung dari akumulasi total poin seluruh mesin: <strong>Grade S (&ge; 12 Poin)</strong>, <strong>Grade A (9–11 Poin)</strong>, <strong>Grade B (6–8 Poin)</strong>, <strong>Grade C (1–5 Poin)</strong>, <strong>Helper (0 Poin)</strong>.</li>
+                <li><strong>Grade Operator</strong> dihitung dari akumulasi total poin seluruh mesin: <strong>Grade S (&gt; 13 Poin)</strong>, <strong>Grade A (8 – 13 Poin)</strong>, <strong>Grade B (4 – 7 Poin)</strong>, <strong>Grade C (1 – 3 Poin)</strong>, <strong>Helper (0 Poin)</strong>.</li>
                 <li>Perhitungan efisiensi mengacu pada standar Time Study GSD &amp; MOST Garment Manufacturing.</li>
               </ul>
             </div>
@@ -1949,7 +1973,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Export PDF Modal */}

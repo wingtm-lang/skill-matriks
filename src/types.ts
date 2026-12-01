@@ -6,12 +6,15 @@ export type GradeType =
   | 'HELPER'
   | 'S+' | 'A+' | 'B+' | 'C+' | 'D+' | 'D' | 'E+' | 'E' | 'F';
 
+export type Department = 'cutting' | 'sewing' | 'finishing' | 'qc' | 'mechanic' | 'sample';
+
 export type UserRole = 'viewer' | 'editor' | 'admin master' | 'VIEWER' | 'EDITOR' | 'ADMIN';
 
 export interface AuthUser {
   nik: string;
   name: string; // Log In Profile (Kolom AL)
   role: 'viewer' | 'editor' | 'admin master';
+  departments?: Department[]; // Departemen yang boleh diedit (hanya relevan untuk role 'editor')
   defaultView?: string; // Default Tampilan (Kolom AN)
   token?: string;
   avatarUrl?: string;
@@ -22,6 +25,7 @@ export interface UserAccount {
   name: string; // Log In Profile (Kolom AL)
   password?: string; // Password (Kolom AK)
   role: 'viewer' | 'editor' | 'admin master';
+  departments?: Department[]; // Departemen yang boleh diedit (hanya relevan untuk role 'editor')
   defaultView?: string; // Default Tampilan (Kolom AN)
   rowNumber?: number;
   lastLogin?: string;

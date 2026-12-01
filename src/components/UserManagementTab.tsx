@@ -23,7 +23,8 @@ import {
   Building,
   Info
 } from 'lucide-react';
-import { AuthUser, UserAccount, UserRole } from '../types';
+import { AuthUser, UserAccount, UserRole, Department } from '../types';
+import { DEPARTMENTS } from '../utils/departments';
 import { fetchUsersList, addNewUser, updateUserAccount, deleteUser, normalizeRole } from '../utils/authService';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -42,6 +43,17 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  // Halaman di belakang tidak bisa di-scroll selama jendela terbuka
+  const anyModalOpen = isAddModalOpen || isEditModalOpen || isDeleteModalOpen;
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [anyModalOpen]);
   const [selectedUser, setSelectedUser] = useState<UserAccount | null>(null);
 
   // Form states
@@ -49,6 +61,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
   const [formName, setFormName] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formRole, setFormRole] = useState<'viewer' | 'editor' | 'admin master'>('viewer');
+  const [formDepartments, setFormDepartments] = useState<Department[]>([]);
+
+  const toggleDepartment = (d: Department) =>
+    setFormDepartments((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   const [formDefaultView, setFormDefaultView] = useState<string>('All Factory');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -98,6 +114,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
     setFormName('');
     setFormPassword('');
     setFormRole('viewer');
+    setFormDepartments([]);
     setFormDefaultView('All Factory');
     setShowPassword(false);
     setIsAddModalOpen(true);
@@ -117,6 +134,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
         name: formName.trim(),
         password: formPassword.trim(),
         role: formRole,
+        departments: formDepartments,
         defaultView: formDefaultView,
       });
 
@@ -141,6 +159,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
     setFormName(user.name);
     setFormPassword(user.password || '');
     setFormRole(normalizeRole(user.role));
+    setFormDepartments(user.departments && user.departments.length > 0 ? user.departments : normalizeRole(user.role) === 'editor' ? ['sewing'] : []);
     setFormDefaultView(user.defaultView || 'All Factory');
     setShowPassword(false);
     setIsEditModalOpen(true);
@@ -160,6 +179,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
         name: formName.trim(),
         password: formPassword.trim() || undefined,
         role: formRole,
+        departments: formDepartments,
         defaultView: formDefaultView,
       });
 
@@ -202,7 +222,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
     }
   };
 
-  const getRoleBadgeUI = (role: string) => {
+  const getRoleBadgeUI = (role: string, departments?: Department[]) => {
     const clean = normalizeRole(role);
     if (clean === 'admin master') {
       return (
@@ -216,7 +236,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
       return (
         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-300 flex items-center gap-1">
           <Edit3 className="w-3 h-3 text-teal-500" />
-          Editor
+          Editor{departments && departments.length > 0 ? ` · ${departments.map((d) => DEPARTMENTS.find((x) => x.id === d)?.label || d).join(', ')}` : ''}
         </span>
       );
     }
@@ -420,7 +440,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                         {u.name || '-'}
                       </td>
                       <td className="py-3 px-4">
-                        {getRoleBadgeUI(u.role)}
+                        {getRoleBadgeUI(u.role, u.departments)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#214E49]">
                         <span className="px-2 py-0.5 rounded-md bg-[#EAF5F5] border border-[#D8E5E5] text-[11px] font-bold">
@@ -435,7 +455,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                           {u.role === 'admin master'
                             ? 'Full Control & User Mgmt'
                             : u.role === 'editor'
-                            ? 'Add / Edit / Delete Operator'
+                            ? `Edit: ${(u.departments || []).join(', ') || '-'}`
                             : 'Read-only'}
                         </span>
                       </td>
@@ -475,11 +495,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
       </div>
 
       {/* MODAL: TAMBAH USER BARU */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-[#E0E8E8] overflow-hidden">
+      {isAddModalOpen && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs animate-fadeIn overflow-hidden" role="dialog" aria-modal="true">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[calc(100dvh-1.5rem)] flex flex-col shadow-2xl border border-[#E0E8E8] overflow-hidden">
             
-            <div className="bg-[#183935] text-white p-5 flex items-center justify-between">
+            <div className="bg-[#183935] text-white p-4 shrink-0 flex items-center justify-between">
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#2AAFA3]">
                   <UserPlus className="w-5 h-5" />
@@ -501,8 +521,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
               </button>
             </div>
 
-            <form onSubmit={handleSaveNewUser} className="p-5 sm:p-6 space-y-4">
+            <form onSubmit={handleSaveNewUser} className="p-4 sm:p-5 space-y-3 overflow-y-auto min-h-0">
               
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* NIK */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-[#405858]">
@@ -533,6 +554,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                 />
               </div>
 
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Password */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-[#405858]">
@@ -568,7 +592,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                   onChange={(e) => setFormDefaultView(e.target.value)}
                   className="w-full bg-[#F8FAFA] text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-[#D0E0E0] focus:border-[#2AAFA3] cursor-pointer font-bold text-[#183935]"
                 >
-                  <option value="All Factory">All Factory (Semua Pabrik)</option>
+                  <option value="All Factory" disabled={formRole === 'editor'}>All Factory (Semua Pabrik)</option>
                   <option value="Factory 1">Factory 1</option>
                   <option value="Factory 2">Factory 2</option>
                   <option value="Factory 3A">Factory 3A</option>
@@ -576,6 +600,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                   <option value="Factory 5">Factory 5</option>
                   <option value="Factory 6">Factory 6</option>
                 </select>
+              </div>
+
               </div>
 
               {/* Role Selection */}
@@ -589,7 +615,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                     type="button"
                     onClick={() => setFormRole('viewer')}
                     aria-pressed={formRole === 'viewer'}
-                    className={`p-3 rounded-2xl border cursor-pointer transition-all text-left ${
+                    className={`p-2.5 rounded-2xl border cursor-pointer transition-all text-left ${
                       formRole === 'viewer'
                         ? 'border-[#2AAFA3] bg-teal-50/50 shadow-xs'
                         : 'border-[#E0E8E8] hover:bg-[#F8FAFA]'
@@ -606,7 +632,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                     type="button"
                     onClick={() => setFormRole('editor')}
                     aria-pressed={formRole === 'editor'}
-                    className={`p-3 rounded-2xl border cursor-pointer transition-all text-left ${
+                    className={`p-2.5 rounded-2xl border cursor-pointer transition-all text-left ${
                       formRole === 'editor'
                         ? 'border-[#2AAFA3] bg-teal-50/50 shadow-xs'
                         : 'border-[#E0E8E8] hover:bg-[#F8FAFA]'
@@ -623,7 +649,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                     type="button"
                     onClick={() => setFormRole('admin master')}
                     aria-pressed={formRole === 'admin master'}
-                    className={`p-3 rounded-2xl border cursor-pointer transition-all text-left ${
+                    className={`p-2.5 rounded-2xl border cursor-pointer transition-all text-left ${
                       formRole === 'admin master'
                         ? 'border-amber-500 bg-amber-50/50 shadow-xs'
                         : 'border-[#E0E8E8] hover:bg-[#F8FAFA]'
@@ -638,6 +664,38 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
 
                 </div>
               </div>
+
+              {/* Departemen (khusus Editor) */}
+              {formRole === 'editor' && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#405858]">
+                    Departemen yang boleh diedit <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {DEPARTMENTS.map((d) => {
+                      const on = formDepartments.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleDepartment(d.id)}
+                          aria-pressed={on}
+                          className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
+                            on
+                              ? 'border-[#2AAFA3] bg-teal-50 text-[#183935]'
+                              : 'border-[#E0E8E8] text-[#607878] hover:bg-[#F8FAFA]'
+                          }`}
+                        >
+                          {on ? '✓ ' : ''}{d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-[#708888]">
+                    Editor hanya bisa mengubah departemen terpilih, dan hanya di factory pada Tampilan Default. Editor wajib memilih factory spesifik (bukan All Factory).
+                  </p>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-[#E0E8E8]">
@@ -670,15 +728,16 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
             </form>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL: EDIT USER */}
-      {isEditModalOpen && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-[#E0E8E8] overflow-hidden">
+      {isEditModalOpen && selectedUser && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs animate-fadeIn overflow-hidden" role="dialog" aria-modal="true">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[calc(100dvh-1.5rem)] flex flex-col shadow-2xl border border-[#E0E8E8] overflow-hidden">
             
-            <div className="bg-[#183935] text-white p-5 flex items-center justify-between">
+            <div className="bg-[#183935] text-white p-4 shrink-0 flex items-center justify-between">
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-[#2AAFA3]">
                   <Edit3 className="w-5 h-5" />
@@ -700,8 +759,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
               </button>
             </div>
 
-            <form onSubmit={handleSaveEditUser} className="p-5 sm:p-6 space-y-4">
+            <form onSubmit={handleSaveEditUser} className="p-4 sm:p-5 space-y-3 overflow-y-auto min-h-0">
               
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-[#405858]">NIK</label>
                 <input
@@ -723,6 +783,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                 />
               </div>
 
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-[#405858]">Password Baru (Kosongkan jika tidak diubah)</label>
                 <div className="relative">
@@ -752,7 +815,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                   onChange={(e) => setFormDefaultView(e.target.value)}
                   className="w-full bg-[#F8FAFA] text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-[#D0E0E0] focus:border-[#2AAFA3] cursor-pointer font-bold text-[#183935]"
                 >
-                  <option value="All Factory">All Factory (Semua Pabrik)</option>
+                  <option value="All Factory" disabled={formRole === 'editor'}>All Factory (Semua Pabrik)</option>
                   <option value="Factory 1">Factory 1</option>
                   <option value="Factory 2">Factory 2</option>
                   <option value="Factory 3A">Factory 3A</option>
@@ -760,6 +823,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                   <option value="Factory 5">Factory 5</option>
                   <option value="Factory 6">Factory 6</option>
                 </select>
+              </div>
+
               </div>
 
               <div className="space-y-2">
@@ -782,6 +847,38 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
                 </div>
               </div>
 
+              {/* Departemen (khusus Editor) */}
+              {formRole === 'editor' && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#405858]">
+                    Departemen yang boleh diedit <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {DEPARTMENTS.map((d) => {
+                      const on = formDepartments.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => toggleDepartment(d.id)}
+                          aria-pressed={on}
+                          className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
+                            on
+                              ? 'border-[#2AAFA3] bg-teal-50 text-[#183935]'
+                              : 'border-[#E0E8E8] text-[#607878] hover:bg-[#F8FAFA]'
+                          }`}
+                        >
+                          {on ? '✓ ' : ''}{d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-[#708888]">
+                    Editor hanya bisa mengubah departemen terpilih, dan hanya di factory pada Tampilan Default. Editor wajib memilih factory spesifik (bukan All Factory).
+                  </p>
+                </div>
+              )}
+
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-[#E0E8E8]">
                 <button
                   type="button"
@@ -802,7 +899,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({ currentUse
             </form>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL: KONFIRMASI HAPUS USER */}

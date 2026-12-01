@@ -33,6 +33,7 @@ import {
 } from '../utils/ieCalculations';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ExportPDFModal } from './ExportPDFModal';
+import { SkillCountDistribution } from './SkillCountDistribution';
 
 /**
  * ============================================================================
@@ -509,7 +510,8 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
           ))}
         </div>
       </div>
-
+      {/* 1b. DISTRIBUSI JUMLAH SKILL OPERATOR (1 skill, 2 skill, 3 skill, dst.) */}
+      <SkillCountDistribution operators={activeOperators} />
       {/* 2. OPERATOR RETRAINING & MULTI-SKILL ROADMAP */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         

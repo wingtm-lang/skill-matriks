@@ -1,4 +1,5 @@
-import { AuthUser, UserAccount, UserRole } from "../types";
+import { AuthUser, UserAccount, UserRole, Department } from "../types";
+import { parseRoleString, formatRoleForSheet, isAllFactoryView } from "./departments";
 import { DEFAULT_SPREADSHEET_ID, DEFAULT_SHEETS_API_KEY, parseCsvLine } from "./sheetParser";
 
 const AUTH_USER_KEY = "WINNERS_AUTH_USER_V1";
@@ -18,6 +19,7 @@ const DEFAULT_SYSTEM_ACCOUNTS: UserAccount[] = [
     name: "Line Supervisor / Editor",
     password: "editor",
     role: "editor",
+    departments: ['sewing'],
   },
   {
     nik: "VIEWER01",
@@ -28,15 +30,19 @@ const DEFAULT_SYSTEM_ACCOUNTS: UserAccount[] = [
 ];
 
 export function normalizeRole(rawRole: any): 'viewer' | 'editor' | 'admin master' {
-  if (!rawRole) return 'viewer';
-  const str = String(rawRole).trim().toLowerCase();
-  if (str.includes('master') || str.includes('admin master') || str === 'admin' || str === 'super admin' || str === 'superadmin') {
-    return 'admin master';
-  }
-  if (str.includes('editor') || str.includes('edit') || str === 'spv' || str === 'supervisor') {
-    return 'editor';
-  }
-  return 'viewer';
+  return parseRoleString(rawRole).role;
+}
+
+/**
+ * Daftar departemen untuk role editor. Teks kolom AM seperti "editor cutting, sewing"
+ * sudah memuat departemen; array 'explicit' (jika ada) hanya dipakai bila teks role polos "editor".
+ */
+export function resolveDepartments(rawRole: any, explicit?: any): Department[] {
+  const parsed = parseRoleString(rawRole);
+  if (parsed.role !== 'editor') return parsed.departments;
+  const plain = String(rawRole || '').trim().toLowerCase() === 'editor';
+  if (plain && Array.isArray(explicit) && explicit.length > 0) return explicit as Department[];
+  return parsed.departments;
 }
 
 export function getStoredLocalUsers(): UserAccount[] {
@@ -72,6 +78,7 @@ export function getStoredAuthUser(): AuthUser | null {
           nik: String(parsed.nik).trim(),
           name: String(parsed.name || parsed.nik).trim(),
           role: normalizeRole(parsed.role),
+          departments: resolveDepartments(parsed.role, parsed.departments),
           defaultView: parsed.defaultView ? String(parsed.defaultView).trim() : 'All Factory',
           token: parsed.token || `auth_${parsed.nik}_${Date.now()}`,
           avatarUrl: parsed.avatarUrl,
@@ -122,6 +129,7 @@ export async function fetchUsersList(): Promise<UserAccount[]> {
           name: String(u.name || u.nik || '').trim(),
           password: u.password ? String(u.password).trim() : undefined,
           role: normalizeRole(u.role),
+          departments: resolveDepartments(u.role, u.departments),
           defaultView: u.defaultView ? String(u.defaultView).trim() : 'All Factory',
           rowNumber: u.rowNumber || idx + 2,
         }));
@@ -161,6 +169,7 @@ export async function fetchUsersList(): Promise<UserAccount[]> {
               password,
               name: name || nik,
               role: normalizeRole(roleRaw),
+              departments: resolveDepartments(roleRaw),
               defaultView: defaultViewRaw || "All Factory",
               rowNumber: i + 2,
             });
@@ -191,6 +200,7 @@ export async function fetchUsersList(): Promise<UserAccount[]> {
           name: String(u.name || u.nik || '').trim(),
           password: u.password ? String(u.password).trim() : undefined,
           role: normalizeRole(u.role),
+          departments: resolveDepartments(u.role, u.departments),
           defaultView: u.defaultView ? String(u.defaultView).trim() : 'All Factory',
           rowNumber: u.rowNumber || idx + 2,
         }));
@@ -237,6 +247,7 @@ export async function authenticateUser(
           nik: String(data.user.nik).trim(),
           name: String(data.user.name || data.user.nik).trim(),
           role: normalizeRole(data.user.role),
+          departments: resolveDepartments(data.user.role, data.user.departments),
           defaultView: data.user.defaultView ? String(data.user.defaultView).trim() : 'All Factory',
           token: `token_${cleanNik}_${Date.now()}`,
         };
@@ -264,6 +275,7 @@ export async function authenticateUser(
         nik: matched.nik,
         name: matched.name || matched.nik,
         role: normalizeRole(matched.role),
+        departments: matched.departments || resolveDepartments(matched.role),
         defaultView: matched.defaultView || 'All Factory',
         token: `token_${matched.nik}_${Date.now()}`,
       };
@@ -286,6 +298,7 @@ export async function authenticateUser(
       nik: defaultMatch.nik,
       name: defaultMatch.name,
       role: defaultMatch.role,
+      departments: defaultMatch.departments || resolveDepartments(defaultMatch.role),
       defaultView: defaultMatch.defaultView || 'All Factory',
       token: `token_${defaultMatch.nik}_${Date.now()}`,
     };
@@ -307,6 +320,7 @@ export async function addNewUser(user: {
   name: string;
   password: string;
   role: 'viewer' | 'editor' | 'admin master';
+  departments?: Department[];
   defaultView?: string;
 }): Promise<{ success: boolean; message: string }> {
   const cleanNik = String(user.nik || "").trim();
@@ -314,10 +328,18 @@ export async function addNewUser(user: {
   const cleanPassword = String(user.password || "").trim();
   const cleanRole = normalizeRole(user.role);
   const cleanDefaultView = user.defaultView ? String(user.defaultView).trim() : 'All Factory';
+  const cleanDepartments: Department[] = cleanRole === 'editor' ? (user.departments || []) : [];
+  const roleForSheet = formatRoleForSheet(cleanRole, cleanDepartments); // contoh: "editor cutting, sewing"
 
   if (!cleanNik) return { success: false, message: "NIK wajib diisi." };
   if (!cleanName) return { success: false, message: "Nama / Log In Profile wajib diisi." };
   if (!cleanPassword) return { success: false, message: "Password wajib diisi." };
+  if (cleanRole === 'editor' && cleanDepartments.length === 0) {
+    return { success: false, message: "Editor wajib dipilihkan minimal satu departemen." };
+  }
+  if (cleanRole === 'editor' && isAllFactoryView(cleanDefaultView)) {
+    return { success: false, message: "Editor wajib punya Tampilan Default factory spesifik (bukan All Factory)." };
+  }
 
   // Update Local Storage first for immediate UI responsiveness
   const currentLocal = getStoredLocalUsers();
@@ -328,6 +350,7 @@ export async function addNewUser(user: {
       name: cleanName,
       password: cleanPassword,
       role: cleanRole,
+      departments: cleanDepartments,
       defaultView: cleanDefaultView,
     };
   } else {
@@ -336,6 +359,7 @@ export async function addNewUser(user: {
       name: cleanName,
       password: cleanPassword,
       role: cleanRole,
+      departments: cleanDepartments,
       defaultView: cleanDefaultView,
     });
   }
@@ -346,7 +370,7 @@ export async function addNewUser(user: {
     const res = await fetch("/api/auth/add-user", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nik: cleanNik, name: cleanName, password: cleanPassword, role: cleanRole, defaultView: cleanDefaultView }),
+      body: JSON.stringify({ nik: cleanNik, name: cleanName, password: cleanPassword, role: roleForSheet, departments: cleanDepartments, defaultView: cleanDefaultView }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -363,7 +387,7 @@ export async function addNewUser(user: {
       nik: cleanNik,
       name: cleanName,
       password: cleanPassword,
-      role: cleanRole,
+      role: roleForSheet,
       defaultView: cleanDefaultView,
     };
 
@@ -386,7 +410,7 @@ export async function addNewUser(user: {
         nik: cleanNik,
         name: cleanName,
         password: cleanPassword,
-        role: cleanRole,
+        role: roleForSheet,
         defaultView: cleanDefaultView,
       });
       await fetch(`${GAS_URL}?${params.toString()}`);
@@ -405,12 +429,22 @@ export async function updateUserAccount(user: {
   name: string;
   password?: string;
   role: 'viewer' | 'editor' | 'admin master';
+  departments?: Department[];
   defaultView?: string;
 }): Promise<{ success: boolean; message: string }> {
   const cleanNik = String(user.nik || "").trim();
   const cleanName = String(user.name || "").trim();
   const cleanRole = normalizeRole(user.role);
   const cleanDefaultView = user.defaultView ? String(user.defaultView).trim() : 'All Factory';
+  const cleanDepartments: Department[] = cleanRole === 'editor' ? (user.departments || []) : [];
+  const roleForSheet = formatRoleForSheet(cleanRole, cleanDepartments);
+
+  if (cleanRole === 'editor' && cleanDepartments.length === 0) {
+    return { success: false, message: "Editor wajib dipilihkan minimal satu departemen." };
+  }
+  if (cleanRole === 'editor' && isAllFactoryView(cleanDefaultView)) {
+    return { success: false, message: "Editor wajib punya Tampilan Default factory spesifik (bukan All Factory)." };
+  }
 
   // Update local storage
   const currentLocal = getStoredLocalUsers();
@@ -420,6 +454,7 @@ export async function updateUserAccount(user: {
       ...currentLocal[idx],
       name: cleanName,
       role: cleanRole,
+      departments: cleanDepartments,
       defaultView: cleanDefaultView,
       ...(user.password ? { password: String(user.password).trim() } : {}),
     };
@@ -431,6 +466,7 @@ export async function updateUserAccount(user: {
   if (storedAuth && storedAuth.nik.toLowerCase() === cleanNik.toLowerCase()) {
     storedAuth.name = cleanName;
     storedAuth.role = cleanRole;
+    storedAuth.departments = cleanDepartments;
     storedAuth.defaultView = cleanDefaultView;
     setStoredAuthUser(storedAuth);
   }
@@ -440,7 +476,7 @@ export async function updateUserAccount(user: {
     const res = await fetch("/api/auth/update-user", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nik: cleanNik, name: cleanName, password: user.password, role: cleanRole, defaultView: cleanDefaultView }),
+      body: JSON.stringify({ nik: cleanNik, name: cleanName, password: user.password, role: roleForSheet, departments: cleanDepartments, defaultView: cleanDefaultView }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -455,7 +491,7 @@ export async function updateUserAccount(user: {
       nik: cleanNik,
       name: cleanName,
       password: user.password || "",
-      role: cleanRole,
+      role: roleForSheet,
       defaultView: cleanDefaultView,
     };
     await fetch(GAS_URL, {
@@ -470,7 +506,7 @@ export async function updateUserAccount(user: {
         nik: cleanNik,
         name: cleanName,
         password: user.password || "",
-        role: cleanRole,
+        role: roleForSheet,
         defaultView: cleanDefaultView,
       });
       await fetch(`${GAS_URL}?${params.toString()}`);
@@ -491,6 +527,17 @@ export async function updateUserDefaultView(
   const cleanView = String(defaultView || "All Factory").trim();
 
   if (!cleanNik) return { success: false, message: "NIK wajib diisi." };
+
+  // Editor wajib punya factory spesifik
+  const authForCheck = getStoredAuthUser();
+  if (
+    authForCheck &&
+    authForCheck.nik.toLowerCase() === cleanNik.toLowerCase() &&
+    authForCheck.role === 'editor' &&
+    isAllFactoryView(cleanView)
+  ) {
+    return { success: false, message: "Editor wajib punya Tampilan Default factory spesifik (bukan All Factory)." };
+  }
 
   // Update local auth user
   const storedAuth = getStoredAuthUser();
