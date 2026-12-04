@@ -1,0 +1,149 @@
+import { GAS_WEB_APP_URL, formatFactoryForSheet } from './ieCalculations';
+import { StyleHistoryText } from '../i18n/styleHistoryText';
+
+/**
+ * Riwayat style per line. Data dihitung oleh Apps Script (action getStyleHistory) langsung dari
+ * sheet by_worker, terpisah dari data operator di aplikasi, jadi tidak memengaruhi perhitungan lain.
+ */
+
+export interface StyleHistoryItem {
+  process: string;
+  machine: string;
+  nik: string;
+  name: string;
+  maxPcs: number; // pcs tertinggi dalam satu hari
+  maxPcsDate: string; // "yyyy-MM-dd" atau ""
+  maxEff: number; // efisiensi (Production Rate %) tertinggi sepanjang waktu
+}
+
+export interface StyleHistoryStyle {
+  styleNo: string;
+  firstDate: string;
+  lastDate: string;
+  days: number;
+  processCount: number;
+  operatorCount: number;
+  avgEfficiency: number;
+  records: number;
+  items: StyleHistoryItem[];
+}
+
+export interface StyleHistoryData {
+  factory: string;
+  line: string;
+  rowCount: number;
+  styles: StyleHistoryStyle[];
+}
+
+/** Batas poin yang sama dengan rumus POIN di sheet (0 / 1-60 / 61-89 / 90+). */
+export function efficiencyPoints(rate: number): 0 | 1 | 2 | 3 {
+  if (!rate || isNaN(rate) || rate <= 0) return 0;
+  if (rate < 61) return 1;
+  if (rate < 90) return 2;
+  return 3;
+}
+
+export const EFF_BADGE: Record<0 | 1 | 2 | 3, string> = {
+  0: 'bg-slate-100 text-slate-700 border-slate-300',
+  1: 'bg-amber-100 text-amber-800 border-amber-300',
+  2: 'bg-sky-100 text-sky-800 border-sky-300',
+  3: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+};
+
+export function lineCodeOf(lineName: string): string {
+  const m = String(lineName || '').match(/\d+/);
+  return m ? String(parseInt(m[0], 10)) : String(lineName || '').trim();
+}
+
+export async function fetchStyleHistory(
+  factoryName: string,
+  lineName: string,
+  tx: StyleHistoryText
+): Promise<StyleHistoryData> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const url =
+      `${GAS_WEB_APP_URL}?action=getStyleHistory` +
+      `&factory=${encodeURIComponent(formatFactoryForSheet(factoryName))}` +
+      `&line=${encodeURIComponent(lineCodeOf(lineName))}`;
+    const res = await fetch(url, { signal: controller.signal });
+    const text = await res.text();
+    let json: any;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(tx.errInvalidJson);
+    }
+    // Apps Script versi lama tidak mengenal aksi ini dan membalas data sheet penuh tanpa daftar style
+    if (json.status === 'success' && !Array.isArray(json.styles)) throw new Error(tx.errOutdated);
+    if (json.status !== 'success') throw new Error(json.message || tx.errLoad);
+    return json as StyleHistoryData;
+  } catch (err: any) {
+    throw new Error(err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errNetwork);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// "yyyy-MM-dd" -> nomor seri tanggal Excel (tidak terpengaruh zona waktu)
+function isoToExcelSerial(iso: string): number | '' {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000);
+}
+
+/**
+ * Export ke Excel (.xlsx): sheet "Ringkasan Style" dan "Detail Proses".
+ * onlyStyleNo diisi = hanya style itu. Butuh paket "xlsx": npm install xlsx
+ */
+export async function exportStyleHistoryXlsx(
+  styles: StyleHistoryStyle[],
+  tx: StyleHistoryText,
+  filename: string,
+  onlyStyleNo?: string
+): Promise<void> {
+  const XLSX = await import('xlsx');
+  const list = onlyStyleNo ? styles.filter((s) => s.styleNo === onlyStyleNo) : styles;
+
+  const summary: (string | number)[][] = [
+    [tx.thStyle, tx.xFirst, tx.xLast, tx.thDays, tx.thProcesses, tx.thOperators, tx.xAvgEff],
+  ];
+  list.forEach((s) =>
+    summary.push([s.styleNo, isoToExcelSerial(s.firstDate), isoToExcelSerial(s.lastDate), s.days, s.processCount, s.operatorCount, s.avgEfficiency])
+  );
+
+  const detail: (string | number)[][] = [
+    [tx.thStyle, tx.thProcess, tx.thMachine, tx.xNik, tx.thOperator, tx.thMaxPcs, tx.xMaxPcsDate, tx.xMaxEff],
+  ];
+  list.forEach((s) =>
+    s.items.forEach((it) =>
+      detail.push([s.styleNo, it.process, it.machine, it.nik, it.name, it.maxPcs, isoToExcelSerial(it.maxPcsDate), it.maxEff])
+    )
+  );
+
+  const ws1 = XLSX.utils.aoa_to_sheet(summary);
+  const ws2 = XLSX.utils.aoa_to_sheet(detail);
+
+  const fmt = (ws: any, col: number, rows: number, z: string) => {
+    for (let r = 1; r <= rows; r++) {
+      const c = ws[XLSX.utils.encode_cell({ r, c: col })];
+      if (c && c.t === 'n') c.z = z;
+    }
+  };
+  fmt(ws1, 1, summary.length - 1, 'dd-mm-yyyy');
+  fmt(ws1, 2, summary.length - 1, 'dd-mm-yyyy');
+  fmt(ws1, 6, summary.length - 1, '0.0');
+  fmt(ws2, 6, detail.length - 1, 'dd-mm-yyyy');
+  fmt(ws2, 7, detail.length - 1, '0.0');
+
+  ws1['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 20 }];
+  ws2['!cols'] = [{ wch: 18 }, { wch: 28 }, { wch: 26 }, { wch: 11 }, { wch: 28 }, { wch: 10 }, { wch: 16 }, { wch: 16 }];
+  ws1['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(summary.length - 1, 0), c: 6 } }) };
+  ws2['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(detail.length - 1, 0), c: 7 } }) };
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws1, tx.sheetSummary);
+  XLSX.utils.book_append_sheet(wb, ws2, tx.sheetDetail);
+  XLSX.writeFile(wb, filename);
+}

@@ -9,6 +9,7 @@ import {
   Languages,
   Search,
   Scissors,
+  Shirt,
   Users,
   User,
   LogOut,
@@ -74,6 +75,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'training',
       label: t.sidebar.navTraining,
       icon: Target,
+    },
+    {
+      id: 'styles',
+      label: language === 'id' ? 'Riwayat Style' : 'Style History',
+      icon: Shirt,
     },
     {
       id: 'cutting',

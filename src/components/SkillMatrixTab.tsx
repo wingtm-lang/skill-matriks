@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Search, 
@@ -49,6 +49,7 @@ import {
   normalizeLineName
 } from '../utils/ieCalculations';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { fetchLatestStyle } from '../utils/latestStyle';
 import type { MachineColumnType } from '../utils/ieCalculations';
 import { CURRENT_OP_SHOW_LAST_RECORD_POINTS, CurrentOpSnapshot, currentOpKey } from '../utils/currentOperation';
 import { getGradeFromRate, GRADE_BENCHMARKS } from '../data/mockData';
@@ -119,6 +120,46 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
   // Form state for add/edit
   const [formData, setFormData] = useState<Partial<Operator>>({});
+
+  // Style No otomatis = style terakhir yang berjalan di line yang dipilih pada form tambah operator
+  const [styleAuto, setStyleAuto] = useState<{ status: 'idle' | 'loading' | 'ok' | 'none' | 'error'; style?: string; date?: string; reason?: 'outdated' | 'network' }>({ status: 'idle' });
+  const [styleManual, setStyleManual] = useState(false); // true = pengguna mengetik sendiri
+  const styleManualRef = useRef(false);
+  const setStyleManualFlag = (v: boolean) => {
+    styleManualRef.current = v;
+    setStyleManual(v);
+  };
+
+  useEffect(() => {
+    if (!isAddModalOpen) {
+      setStyleAuto({ status: 'idle' });
+      return;
+    }
+    const fac = String(formData.factory ?? '').trim();
+    const ln = String(formData.line ?? '').trim();
+    if (!fac || !ln) return;
+
+    // factory / line berubah (atau jendela baru dibuka): style otomatis berlaku lagi untuk line ini
+    setStyleManualFlag(false);
+    let cancelled = false;
+    setStyleAuto({ status: 'loading' });
+    const timer = setTimeout(async () => {
+      const res = await fetchLatestStyle(fac, ln);
+      if (cancelled) return;
+      if (!res.ok) {
+        setStyleAuto({ status: 'error', reason: res.reason });
+      } else if (!res.styleNo) {
+        setStyleAuto({ status: 'none' });
+      } else {
+        setStyleAuto({ status: 'ok', style: res.styleNo, date: res.date });
+        if (!styleManualRef.current) setFormData((prev) => ({ ...prev, styleNo: res.styleNo }));
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isAddModalOpen, formData.factory, formData.line]);
 
   // Date of Join lookup state (Khusus Modal Tambah Operator)
   const [isSearchingDoj, setIsSearchingDoj] = useState<boolean>(false);
@@ -401,6 +442,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
     setDojLookupStatus('idle');
     setDojLookupMessage('');
     setIsSearchingDoj(false);
+    setStyleManualFlag(false);
+    setStyleAuto({ status: 'idle' });
     setIsAddModalOpen(true);
   };
 
@@ -1476,9 +1519,47 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       type="text"
                       placeholder="NB17HQ271140"
                       value={formData.styleNo ?? 'NB17HQ271140'}
-                      onChange={(e) => setFormData({ ...formData, styleNo: e.target.value })}
+                      onChange={(e) => {
+                        setStyleManualFlag(true);
+                        setFormData({ ...formData, styleNo: e.target.value });
+                      }}
                       className="w-full bg-white border border-[#D0DCDC] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#304848] focus:border-[#2AAFA3]"
                     />
+                    {isAddModalOpen && styleAuto.status !== 'idle' && (() => {
+                      const id = language === 'id';
+                      const d = (styleAuto.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                      const dateText = d ? `${d[3]}-${d[2]}-${d[1]}` : '';
+                      if (styleAuto.status === 'loading')
+                        return <p className="mt-1 text-[10px] text-[#788888]">{id ? 'Mencari style terakhir di line ini...' : 'Looking up the latest style on this line...'}</p>;
+                      if (styleAuto.status === 'none')
+                        return <p className="mt-1 text-[10px] text-[#788888]">{id ? 'Belum ada data style di line ini. Isi manual.' : 'No style data on this line yet. Enter manually.'}</p>;
+                      if (styleAuto.status === 'error' && styleAuto.reason === 'outdated')
+                        return <p className="mt-1 text-[10px] text-amber-700">{id ? 'Apps Script belum versi terbaru (aksi getLatestStyle belum ada). Deploy New version, lalu coba lagi.' : 'Apps Script is not the latest version (getLatestStyle is missing). Deploy a New version and try again.'}</p>;
+                      if (styleAuto.status === 'error')
+                        return <p className="mt-1 text-[10px] text-amber-700">{id ? 'Gagal mengambil style terakhir. Isi manual.' : 'Could not fetch the latest style. Enter manually.'}</p>;
+                      if (styleManual && styleAuto.style && String(formData.styleNo || '').trim() !== styleAuto.style)
+                        return (
+                          <p className="mt-1 text-[10px] text-[#788888]">
+                            {id ? 'Style terakhir line ini' : 'Latest style on this line'}: <span className="font-mono font-bold">{styleAuto.style}</span>{' '}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStyleManualFlag(false);
+                                setFormData((prev) => ({ ...prev, styleNo: styleAuto.style }));
+                              }}
+                              className="font-bold text-[#2AAFA3] hover:underline cursor-pointer"
+                            >
+                              {id ? 'Pakai' : 'Use'}
+                            </button>
+                          </p>
+                        );
+                      return (
+                        <p className="mt-1 text-[10px] text-emerald-700">
+                          {id ? 'Otomatis dari style terakhir line ini' : 'Auto-filled from the latest style on this line'}
+                          {dateText ? ` (${dateText})` : ''}
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   {/* Table / Style Code (Kolom C) */}

@@ -8,6 +8,7 @@ import { OverallDashboardTab } from './components/OverallDashboardTab';
 import { UserSearchTab } from './components/UserSearchTab';
 import { UserManagementTab } from './components/UserManagementTab';
 import { CuttingTab } from './components/CuttingTab';
+import { StyleHistoryTab } from './components/StyleHistoryTab';
 import { LoginPage } from './components/LoginPage';
 import { ProfileModal } from './components/ProfileModal';
 import { WelcomeModal } from './components/WelcomeModal';
@@ -595,7 +596,7 @@ export default function App() {
         )}
 
         {/* METRICS KPI SUMMARY ROW - Only displayed on line-specific tabs */}
-        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting' && (
+        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting' && activeTab !== 'styles' && (
           <MetricsOverview
             operators={displayedOperators}
             selectedLine={selectedLine}
@@ -686,6 +687,20 @@ export default function App() {
               restrictedFactory={userRestrictedFactory}
               selectedMonth={selectedMonth}
               selectedYear={selectedYear}
+            />
+          )}
+
+          {activeTab === 'styles' && (
+            <StyleHistoryTab
+              selectedFactory={
+                userRestrictedFactory || (
+                  (!selectedFactory || /^all(\s*factory|\s*factories)?$/i.test(String(selectedFactory).trim()))
+                    ? 'Factory 1'
+                    : selectedFactory
+                )
+              }
+              selectedLine={selectedLine}
+              operators={displayedOperators}
             />
           )}
 

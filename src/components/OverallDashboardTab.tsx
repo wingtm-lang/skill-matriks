@@ -29,6 +29,7 @@ import {
 } from '../utils/ieCalculations';
 import { getOperatorTotalPoints } from '../data/mockData';
 import { useLanguage } from '../i18n/LanguageContext';
+import { INCLUDE_HELPER_IN_LINE_AVERAGE, describeLineAverage } from '../utils/lineGradeAverage';
 
 interface OverallDashboardTabProps {
   operators: Operator[];
@@ -55,7 +56,7 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
   onNavigateToLine,
   lineLeaders = []
 }) => {
-  const { t, getMonthName } = useLanguage();
+  const { t, getMonthName, language } = useLanguage();
   const [lineSearch, setLineSearch] = useState('');
 
   const isAllFactory = normalizeFactoryName(selectedFactory).toLowerCase() === 'all factory' || selectedFactory.toLowerCase() === 'all';
@@ -133,6 +134,8 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
       countC: number;
       countHelper: number;
       multiSkillCount: number;
+      pointSum: number; // jumlah poin operator (untuk rata-rata poin grade line)
+      pointCount: number; // jumlah operator yang masuk rata-rata
       leader?: LineLeader;
     }>();
 
@@ -156,6 +159,8 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
           countC: 0,
           countHelper: 0,
           multiSkillCount: 0,
+          pointSum: 0,
+          pointCount: 0,
           leader: foundLeader
         });
       }
@@ -165,6 +170,11 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
 
       const pts = op.points || getOperatorTotalPoints(op);
       const isHelper = op.grade === 'HELPER' || op.status?.toUpperCase() === 'HELPER' || pts <= 0;
+      // rata-rata poin grade line: memakai poin yang sama dengan penentu grade di tabel ini
+      if (INCLUDE_HELPER_IN_LINE_AVERAGE || !isHelper) {
+        item.pointSum += pts;
+        item.pointCount++;
+      }
       if (isHelper) {
         item.countHelper++;
       } else if (op.grade === 'S' || pts > 13) {
@@ -864,13 +874,21 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
                   <th className="py-3.5 px-3 text-center bg-[#163F3B]">{t.overallDashboard.thGradeC}</th>
                   <th className="py-3.5 px-3 text-center bg-[#163F3B]">{t.overallDashboard.thHelper}</th>
                   <th className="py-3.5 px-3.5 text-center">{t.overallDashboard.thMultiSkillPct}</th>
+                  <th
+                    className="py-3.5 px-3.5 text-center"
+                    title={language === 'id'
+                      ? 'Average Line Operator Grade Point: rata-rata poin grade seluruh operator di line ini'
+                      : 'Average Line Operator Grade Point: average grade points of all operators on this line'}
+                  >
+                    {language === 'id' ? 'Rata² Poin Grade' : 'Avg Grade Point'}
+                  </th>
                   <th className="py-3.5 px-4 text-right">{t.overallDashboard.thAction}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#D8E5E5]">
                 {filteredLines.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-10 text-center text-sm text-[#647878]">
+                    <td colSpan={11} className="py-10 text-center text-sm text-[#647878]">
                       {normalizeFactoryName(selectedFactory).toLowerCase() === 'factory 3b'
                         ? t.overallDashboard.emptyLinesF3B
                         : t.overallDashboard.emptyLinesOther.replace('{factory}', selectedFactory)}
@@ -879,6 +897,8 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
                 ) : (
                   filteredLines.map((item, idx) => {
                     const lineRate = item.total > 0 ? Math.round((item.multiSkillCount / item.total) * 100) : 0;
+                    const avgPts = item.pointCount > 0 ? item.pointSum / item.pointCount : 0;
+                    const avgGrade = describeLineAverage(avgPts);
                     return (
                       <tr 
                         key={`${item.factory}_${item.line}`}
@@ -949,6 +969,21 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
                             <span className="font-bold text-[#102A2A] tabular-nums text-xs sm:text-[13px]">{lineRate}%</span>
                             <span className="text-xs font-bold text-[#374151] tabular-nums">({item.multiSkillCount} {t.overallDashboard.opUnit})</span>
                           </div>
+                        </td>
+                        <td className="py-3.5 px-3.5 text-center whitespace-nowrap">
+                          {item.pointCount > 0 ? (
+                            <div
+                              className="flex items-center justify-center gap-1.5"
+                              title={`${avgPts.toFixed(2)} ${language === 'id' ? 'poin' : 'points'} · ${item.pointCount} ${t.overallDashboard.opUnit}`}
+                            >
+                              <span className="font-bold text-[#102A2A] tabular-nums text-xs sm:text-[13px]">{avgPts.toFixed(1)}</span>
+                              <span className={`inline-flex items-center justify-center min-w-[22px] px-1.5 py-0.5 rounded-md text-[10px] font-bold ${avgGrade.cssBadge}`}>
+                                {avgGrade.gradeLetter}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-sm font-bold text-[#334155]">–</span>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <button
