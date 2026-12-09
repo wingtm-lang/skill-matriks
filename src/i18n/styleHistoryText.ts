@@ -40,6 +40,7 @@ const id = {
   pcsTip: 'Pcs tertinggi dalam satu hari',
   effTip: (points: number) => `Efisiensi tertinggi sepanjang waktu · ${points} Poin`,
   onDate: (date: string) => `pada ${date}`,
+  lastRun: (date: string) => `terakhir jalan ${date}`,
   clickOperator: 'Klik untuk melihat detail operator',
 
   // detail operator
@@ -113,6 +114,7 @@ const en: StyleHistoryText = {
   pcsTip: 'Highest pcs in a single day',
   effTip: (points) => `All-time highest efficiency · ${points} Points`,
   onDate: (date) => `on ${date}`,
+  lastRun: (date) => `last run ${date}`,
   clickOperator: 'Click to view operator details',
 
   opDetail: 'Operator Details',

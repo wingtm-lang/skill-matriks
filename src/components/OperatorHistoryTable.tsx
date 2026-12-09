@@ -30,7 +30,10 @@ export const OperatorHistoryTable: React.FC<{ rows: { styleNo: string; item: Sty
           {rows.map(({ styleNo, item }) => (
             <tr key={`${styleNo}|${item.process}`} className="border-t border-[#F1F5F5]">
               <td className="py-2 px-3 font-mono font-bold text-[#102A2A] whitespace-nowrap">{styleNo}</td>
-              <td className="py-2 px-3 text-[#102A2A]">{item.process}</td>
+              <td className="py-2 px-3 text-[#102A2A]">
+                {item.process}
+                {item.lastDate && <span className="block text-[10px] text-[#8A9BA8]">{tx.lastRun(fmtDate(item.lastDate))}</span>}
+              </td>
               <td className="py-2 px-3 text-[#405858]">{item.machine || '-'}</td>
               <td className="py-2 px-3 text-center" title={tx.pcsTip}>
                 <span className="font-bold tabular-nums">{item.maxPcs.toLocaleString()}</span>

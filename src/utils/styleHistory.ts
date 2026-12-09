@@ -13,6 +13,7 @@ export interface StyleHistoryItem {
   name: string;
   maxPcs: number; // pcs tertinggi dalam satu hari
   maxPcsDate: string; // "yyyy-MM-dd" atau ""
+  lastDate?: string; // tanggal terakhir menjalankan proses ini ("yyyy-MM-dd"); kosong bila Apps Script versi lama
   maxEff: number; // efisiensi (Production Rate %) tertinggi sepanjang waktu
 }
 
@@ -104,7 +105,7 @@ export async function fetchStyleHistoryCached(
   return data;
 }
 
-/** Semua (style, proses) yang pernah dikerjakan satu NIK pada data line ini, urut style lalu proses. */
+/** Semua (style, proses) yang pernah dikerjakan satu NIK pada data line ini, yang berjalan paling baru di atas. */
 export function operatorHistoryRows(
   data: StyleHistoryData | null | undefined,
   nik: string
@@ -115,9 +116,16 @@ export function operatorHistoryRows(
       if (it.nik === nik) rows.push({ styleNo: s.styleNo, item: it });
     })
   );
-  return rows.sort(
-    (a, b) => a.styleNo.localeCompare(b.styleNo, undefined, { numeric: true }) || a.item.process.localeCompare(b.item.process)
-  );
+  // Terbaru di atas: urut menurut tanggal terakhir berjalan (cadangan: tanggal pcs tertinggi), lalu style dan proses
+  const dateOf = (it: StyleHistoryItem) => it.lastDate || it.maxPcsDate || '';
+  return rows.sort((a, b) => {
+    const da = dateOf(a.item);
+    const db = dateOf(b.item);
+    if (da !== db) return da < db ? 1 : -1;
+    return (
+      a.styleNo.localeCompare(b.styleNo, undefined, { numeric: true }) || a.item.process.localeCompare(b.item.process)
+    );
+  });
 }
 
 // "yyyy-MM-dd" -> nomor seri tanggal Excel (tidak terpengaruh zona waktu)
