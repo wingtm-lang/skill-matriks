@@ -121,6 +121,12 @@ const MACHINE_NAMES: Record<MachineCategory, { nameId: string; nameEn: string; d
     descId: 'Kalibrasi tension guide karet otomatis, pneumatic presser foot, dan sensor pemotong.',
     descEn: 'Auto elastic guide tension calibration, pneumatic presser foot, and cutter sensor.'
   },
+    AUTOMATE: {
+    nameId: 'Automate (Mesin Otomatis)',
+    nameEn: 'Automate (Automatic Machine)',
+    descId: 'Pengoperasian mesin otomatis: pemilihan program, pemuatan bahan, dan pemantauan hasil.',
+    descEn: 'Automatic machine operation: program selection, material loading, and output monitoring.'
+  },
   LOCKSTITCH: {
     nameId: 'Lockstitch (Single Needle High Speed)',
     nameEn: 'Lockstitch (Single Needle High Speed)',
@@ -260,6 +266,7 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
     overlock: activeOperators.filter((op) => (op.overlock ?? 0) > 0).length,
     flatseam: activeOperators.filter((op) => (op.flatseam ?? 0) > 0).length,
     special: activeOperators.filter((op) => (op.special ?? 0) > 0).length,
+        automate: activeOperators.filter((op) => (op.automate ?? 0) > 0).length,
     buttonHole: activeOperators.filter((op) => (op.buttonHole ?? 0) > 0).length,
     buttonSet: activeOperators.filter((op) => (op.buttonSet ?? 0) > 0).length,
   };
@@ -485,12 +492,13 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
           {[
             { name: 'Lockstitch', count: machineCoverage.lockstitch, color: 'text-[#2AAFA3]', bg: 'bg-[#D9F1EF]', border: 'border-[#BDE5E2]', status: t.multiSkill.coverageStatusSafe },
             { name: 'Overlock', count: machineCoverage.overlock, color: 'text-[#2AAFA3]', bg: 'bg-[#D9F1EF]', border: 'border-[#BDE5E2]', status: t.multiSkill.coverageStatusSafe },
             { name: 'Flatseam', count: machineCoverage.flatseam, color: 'text-[#92600C]', bg: 'bg-[#FEF3D6]', border: 'border-[#FDE5A5]', status: t.multiSkill.coverageStatusCritical },
             { name: 'Special / Press', count: machineCoverage.special, color: 'text-[#92600C]', bg: 'bg-[#FEF3D6]', border: 'border-[#FDE5A5]', status: t.multiSkill.coverageStatusCritical },
+                        { name: 'Automate', count: machineCoverage.automate, color: 'text-[#405858]', bg: 'bg-[#E8EEEE]', border: 'border-[#D5E1E1]', status: t.multiSkill.coverageStatusModerate },
             { name: 'Button Hole', count: machineCoverage.buttonHole, color: 'text-[#405858]', bg: 'bg-[#E8EEEE]', border: 'border-[#D5E1E1]', status: t.multiSkill.coverageStatusModerate },
             { name: 'Button Set', count: machineCoverage.buttonSet, color: 'text-[#405858]', bg: 'bg-[#E8EEEE]', border: 'border-[#D5E1E1]', status: t.multiSkill.coverageStatusModerate },
           ].map((item, idx) => (
@@ -605,6 +613,12 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
                       <span className="font-mono bg-amber-800 text-white px-1.5 py-0.2 rounded-md">{selectedOp.special} {t.common.points}</span>
                     </span>
                   )}
+                   {Boolean(selectedOp.automate && !isNaN(selectedOp.automate) && selectedOp.automate > 0) && (
+                    <span className="inline-flex items-center gap-1 badge-gold text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#E8D499]">
+                      <span>Automate</span>
+                      <span className="font-mono bg-amber-800 text-white px-1.5 py-0.2 rounded-md">{selectedOp.automate} {t.common.points}</span>
+                    </span>
+                  )}
                   {Boolean(selectedOp.buttonHole && !isNaN(selectedOp.buttonHole) && selectedOp.buttonHole > 0) && (
                     <span className="inline-flex items-center gap-1 badge-neutral text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-[#D5E1E1]">
                       <span>Button Hole</span>
@@ -640,6 +654,7 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
               <option value="OVERLOCK">Overlock (O/L 3-4 Benang)</option>
               <option value="FLATSEAM">Flatseam (4 Needle 6 Thread - High Skill)</option>
               <option value="SPECIAL">Special / Automatic Hemming / Elastic</option>
+              <option value="AUTOMATE">Automate (Mesin Jahit Otomatis / Template)</option>
               <option value="LOCKSTITCH">Lockstitch (Single Needle High Speed)</option>
               <option value="BUTTON_HOLE">Button Hole (Lubang Kancing Komputer)</option>
               <option value="BUTTON_SET">Button Set (Pasang Kancing Otomatis)</option>

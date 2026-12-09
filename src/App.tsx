@@ -31,6 +31,8 @@ import { getStoredAuthUser, setStoredAuthUser, clearStoredAuthUser } from './uti
 import { canEditDepartment } from './utils/departments';
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { buildCurrentOperationMap } from './utils/currentOperation';
+import { classifyMachine } from './utils/machineCategory';
+import type { ScoredMachineField } from './utils/machineCategory';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredAuthUser());
@@ -291,29 +293,11 @@ export default function App() {
           const rawCat = String(row[idxMachine] ?? row[16] ?? "").toUpperCase();
           const rawMachineName = String(row[idxMachineName] ?? row[7] ?? "").toUpperCase();
 
-          const isLockstitch = rawCat.includes("LOCKSTITCH") || rawCat.includes("SN") || rawCat.includes("SINGLE NEEDLE") ||
-            (!rawCat && (rawMachineName.includes("LOCKSTITCH") || rawMachineName.includes("1NEEDLE") || rawMachineName.includes("SN")));
-
-          const isOverlock = rawCat.includes("OVERLOCK") || rawCat.includes("OL") || rawCat.includes("OBRAS") ||
-            (!rawCat && (rawMachineName.includes("OVERLOCK") || rawMachineName.includes("OBRAS") || rawMachineName.includes("2NEEDLE OVERLOCK")));
-
-          const isFlatseam = rawCat.includes("FLATSEAM") || rawCat.includes("COVERSTITCH") || rawCat.includes("FS") || rawCat.includes("KAM") ||
-            (!rawCat && (rawMachineName.includes("FLAT SEAM") || rawMachineName.includes("COVERSTITCH") || rawMachineName.includes("FLATSEAM")));
-
-          const isSpecial = rawCat.includes("SPECIAL") || rawCat.includes("SP") || rawCat.includes("PRESS") || rawCat.includes("OTOMATIS") ||
-            (!rawCat && (rawMachineName.includes("PRESS") || rawMachineName.includes("HEAT TRANSFER") || rawMachineName.includes("SPECIAL")));
-
-          const isButtonHole = rawCat.includes("BUTTON HOLE") || rawCat.includes("BUTTON_HOLE") || rawCat.includes("BH") || rawCat.includes("LUBANG KANCING") ||
-            (!rawCat && (rawMachineName.includes("BUTTON HOLE") || rawMachineName.includes("LUBANG KANCING")));
-
-          const isButtonSet = rawCat.includes("BUTTON SET") || rawCat.includes("BUTTON_SET") || rawCat.includes("BS") || rawCat.includes("PASANG KANCING") ||
-            (!rawCat && (rawMachineName.includes("BUTTON SET") || rawMachineName.includes("PASANG KANCING")));
-
-          const isChainstitch = rawCat.includes("CHAINSTITCH") || rawCat.includes("CS") || rawCat.includes("KANSAI") ||
-            (!rawCat && (rawMachineName.includes("CHAINSTITCH") || rawMachineName.includes("KANSAI") || rawMachineName.includes("CHAIN STITCH")));
-
-          const isBartack = rawCat.includes("BARTACK") || rawCat.includes("BT") || rawCat.includes("BAR TACK") ||
-            (!rawCat && (rawMachineName.includes("BARTACK") || rawMachineName.includes("BAR TACK")));
+          // Kategori mesin (kolom Q). MANUAL = helper: tidak pernah dihitung (poin 0, bukan skill mesin).
+          const noCategoryInfo = !rawCat && !rawMachineName;
+          const machineCls = noCategoryInfo ? 'lockstitch' : classifyMachine(rawCat, rawMachineName);
+          if (machineCls === 'manual') pointVal = 0;
+          const fieldVal = (f: ScoredMachineField): number | null => (machineCls === f ? pointVal : null);
 
           const rawDate = row[idxDate] ?? row[3] ?? "";
           const rowDateStr = rawDate ? String(rawDate).trim() : "";
@@ -344,14 +328,13 @@ export default function App() {
             doj: rowDoj,
             workTimeMonths: safeTenure,
             resignDate: (row[idxDateOfResign] ?? row[15]) ? String(row[idxDateOfResign] ?? row[15]) : null,
-            lockstitch: isLockstitch ? pointVal : (!rawCat && !rawMachineName ? pointVal : null),
-            overlock: isOverlock ? pointVal : null,
-            flatseam: isFlatseam ? pointVal : null,
-            special: isSpecial ? pointVal : null,
-            buttonHole: isButtonHole ? pointVal : null,
-            buttonSet: isButtonSet ? pointVal : null,
-            chainstitch: isChainstitch ? pointVal : null,
-            bartack: isBartack ? pointVal : null,
+            lockstitch: fieldVal('lockstitch'),
+            overlock: fieldVal('overlock'),
+            flatseam: fieldVal('flatseam'),
+            special: fieldVal('special'),
+            automate: fieldVal('automate'),
+            buttonHole: fieldVal('buttonHole'),
+            buttonSet: fieldVal('buttonSet'),
           };
         });
 

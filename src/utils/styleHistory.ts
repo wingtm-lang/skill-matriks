@@ -86,6 +86,40 @@ export async function fetchStyleHistory(
   }
 }
 
+// Cache di memori (5 menit) dipakai bersama menu Riwayat Style dan jendela detail operator di Skill Matrix
+const HISTORY_TTL_MS = 5 * 60 * 1000;
+const historyCache = new Map<string, { at: number; data: StyleHistoryData }>();
+
+export async function fetchStyleHistoryCached(
+  factoryName: string,
+  lineName: string,
+  tx: StyleHistoryText,
+  force = false
+): Promise<StyleHistoryData> {
+  const key = `${formatFactoryForSheet(factoryName)}|${lineCodeOf(lineName)}`;
+  const hit = historyCache.get(key);
+  if (!force && hit && Date.now() - hit.at < HISTORY_TTL_MS) return hit.data;
+  const data = await fetchStyleHistory(factoryName, lineName, tx);
+  historyCache.set(key, { at: Date.now(), data });
+  return data;
+}
+
+/** Semua (style, proses) yang pernah dikerjakan satu NIK pada data line ini, urut style lalu proses. */
+export function operatorHistoryRows(
+  data: StyleHistoryData | null | undefined,
+  nik: string
+): { styleNo: string; item: StyleHistoryItem }[] {
+  const rows: { styleNo: string; item: StyleHistoryItem }[] = [];
+  (data?.styles || []).forEach((s) =>
+    s.items.forEach((it) => {
+      if (it.nik === nik) rows.push({ styleNo: s.styleNo, item: it });
+    })
+  );
+  return rows.sort(
+    (a, b) => a.styleNo.localeCompare(b.styleNo, undefined, { numeric: true }) || a.item.process.localeCompare(b.item.process)
+  );
+}
+
 // "yyyy-MM-dd" -> nomor seri tanggal Excel (tidak terpengaruh zona waktu)
 function isoToExcelSerial(iso: string): number | '' {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);

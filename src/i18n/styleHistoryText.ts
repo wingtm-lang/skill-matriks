@@ -51,6 +51,13 @@ const id = {
   opMonths: (n: number) => `${n} bln`,
   opNoGrade: 'Data poin operator tidak tersedia pada periode yang dipilih.',
   opHistory: 'Riwayat di line ini',
+  opMachines: 'Poin per mesin',
+  opNoMachines: 'Belum ada poin mesin',
+  opCurrentOp: 'Current Operation',
+  opCurrentDate: (date: string) => `data terakhir ${date}`,
+  opHistoryLoading: 'Memuat riwayat...',
+  opNoHistory: 'Belum ada riwayat style untuk operator ini di line ini.',
+  opTotalOf: (n: number, max: number) => `${n} / ${max} Poin`,
 
   // error
   errTimeout: 'Server tidak merespons (timeout).',
@@ -116,6 +123,13 @@ const en: StyleHistoryText = {
   opMonths: (n) => `${n} mo`,
   opNoGrade: 'Operator point data is not available for the selected period.',
   opHistory: 'History on this line',
+  opMachines: 'Points per machine',
+  opNoMachines: 'No machine points yet',
+  opCurrentOp: 'Current Operation',
+  opCurrentDate: (date) => `last record ${date}`,
+  opHistoryLoading: 'Loading history...',
+  opNoHistory: 'No style history for this operator on this line yet.',
+  opTotalOf: (n, max) => `${n} / ${max} Points`,
 
   errTimeout: 'The server did not respond (timeout).',
   errNetwork: 'Could not connect to the server.',

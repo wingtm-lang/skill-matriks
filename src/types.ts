@@ -39,7 +39,8 @@ export type MachineCategory =
   | 'BUTTON_HOLE' 
   | 'BUTTON_SET' 
   | 'CHAINSTITCH' 
-  | 'BARTACK';
+  | 'BARTACK'
+  | 'AUTOMATE';
 
 export interface RawSheetRow {
   factory: string;
@@ -92,8 +93,9 @@ export interface Operator {
   special: number | null;
   buttonHole: number | null;
   buttonSet: number | null;
-  chainstitch?: number | null;
-  bartack?: number | null;
+  chainstitch?: number | null; // tidak dipakai lagi: Chainstitch masuk FLATSEAM
+  bartack?: number | null; // tidak dipakai lagi: Bartack masuk SPECIAL
+  automate?: number | null; // kategori AUTOMATE (kolom setelah Special)
   notes?: string;
   avatarUrl?: string;
 }

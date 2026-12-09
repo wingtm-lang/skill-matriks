@@ -330,10 +330,9 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
         { code: 'OL', label: 'Overlock', category: 'OVERLOCK', points: Math.round(op.overlock ?? 0) },
         { code: 'FS', label: 'Flatseam', category: 'FLATSEAM', points: Math.round(op.flatseam ?? 0) },
         { code: 'SP', label: 'Special', category: 'SPECIAL', points: Math.round(op.special ?? 0) },
+        { code: 'AU', label: 'Automate', category: 'AUTOMATE', points: Math.round(op.automate ?? 0) },
         { code: 'BH', label: 'Button Hole', category: 'BUTTON_HOLE', points: Math.round(op.buttonHole ?? 0) },
         { code: 'BS', label: 'Button Set', category: 'BUTTON_SET', points: Math.round(op.buttonSet ?? 0) },
-        { code: 'CS', label: 'Chainstitch', category: 'SPECIAL', points: Math.round(op.chainstitch ?? 0) },
-        { code: 'BT', label: 'Bartack', category: 'SPECIAL', points: Math.round(op.bartack ?? 0) },
       ];
 
       const activeMachines = machineBreakdown.filter(m => m.points > 0);
@@ -721,6 +720,7 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
                 <option value="OVERLOCK">Overlock</option>
                 <option value="FLATSEAM">Flatseam</option>
                 <option value="SPECIAL">Special / Press</option>
+                <option value="AUTOMATE">Automate</option>
                 <option value="BUTTON_HOLE">Button Hole</option>
                 <option value="BUTTON_SET">Button Set</option>
               </select>
@@ -1208,7 +1208,8 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
                                        op.activeMachineCol === 'OVERLOCK' ? 'OL' :
                                        op.activeMachineCol === 'FLATSEAM' ? 'FS' :
                                        op.activeMachineCol === 'BUTTON_HOLE' ? 'BH' :
-                                       op.activeMachineCol === 'BUTTON_SET' ? 'BS' : 'SP'} {t.searchTab.activeBadge}</span>
+                                       op.activeMachineCol === 'BUTTON_SET' ? 'BS' :
+                                       op.activeMachineCol === 'AUTOMATE' ? 'AU' : 'SP'} {t.searchTab.activeBadge}</span>
                               </span>
                             )}
                           </div>

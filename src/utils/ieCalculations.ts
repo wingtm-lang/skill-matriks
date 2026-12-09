@@ -1,3 +1,4 @@
+import { classifyMachine, recognizeMachineClass, ScoredMachineField } from './machineCategory';
 import { Operator, GarmentStyle, WorkstationAssignment, LineBalancingResult, MachineCategory, RawSheetRow, LineLeader } from '../types';
 import { 
   getGradeFromRate, 
@@ -100,23 +101,41 @@ export function getOperatorSkillForMachine(operator: Operator, machine: MachineC
       return operator.chainstitch ?? (operator.lockstitch ?? null);
     case 'BARTACK':
       return operator.bartack ?? (operator.special ?? null);
+    case 'AUTOMATE':
+      return operator.automate ?? null;
     default:
       return null;
   }
 }
 
-export type MachineColumnType = 'LOCKSTITCH' | 'OVERLOCK' | 'FLATSEAM' | 'SPECIAL' | 'BUTTON_HOLE' | 'BUTTON_SET';
+export type MachineColumnType = 'LOCKSTITCH' | 'OVERLOCK' | 'FLATSEAM' | 'SPECIAL' | 'AUTOMATE' | 'BUTTON_HOLE' | 'BUTTON_SET';
 
 /**
  * Mendeteksi jenis kolom mesin yang sedang aktif digunakan oleh operator
  * berdasarkan atribut currentOperation, process, machine, dan machineCategory.
  */
+const CLASS_TO_COLUMN: Record<ScoredMachineField, MachineColumnType> = {
+  lockstitch: 'LOCKSTITCH',
+  overlock: 'OVERLOCK',
+  flatseam: 'FLATSEAM',
+  special: 'SPECIAL',
+  automate: 'AUTOMATE',
+  buttonHole: 'BUTTON_HOLE',
+  buttonSet: 'BUTTON_SET',
+};
+
 export function getOperatorActiveMachineColumn(operator: Operator): MachineColumnType | null {
   if (!operator) return null;
 
   // 1. Cek Kategori Mesin (Kolom Q dari master/by_worker sheet)
   const cat = (operator.machineCategory || '').toUpperCase().trim();
   if (cat) {
+    // Kategori yang dikenali (MANUAL, AUTOMATE, BUTTON HOLE, BUTTON SET, FLATSEAM, LOCKSTITCH, OVERLOCK, SPECIAL)
+    // ditentukan langsung. MANUAL = helper: tidak ada mesin aktif.
+    const knownClass = recognizeMachineClass(cat);
+    if (knownClass === 'manual') return null;
+    if (knownClass) return CLASS_TO_COLUMN[knownClass];
+
     if (cat.includes('BUTTON_HOLE') || cat.includes('BUTTON HOLE') || cat === 'BH' || cat.includes('LUBANG KANCING')) return 'BUTTON_HOLE';
     if (cat.includes('BUTTON_SET') || cat.includes('BUTTON SET') || cat === 'BS' || cat.includes('PASANG KANCING')) return 'BUTTON_SET';
     if (cat.includes('OVERLOCK') || cat.includes('OBRAS') || cat === 'OL' || cat.includes('2NEEDLE')) return 'OVERLOCK';
@@ -168,8 +187,7 @@ export function getOperatorMultiSkillCount(operator: Operator): number {
     operator.special,
     operator.buttonHole,
     operator.buttonSet,
-    operator.chainstitch,
-    operator.bartack
+    operator.automate
   ];
   for (const r of rates) {
     if (r !== null && r !== undefined && !isNaN(r) && r > 0) {
@@ -188,8 +206,7 @@ export function getOperatorAvgRate(operator: Operator): number {
     operator.special,
     operator.buttonHole,
     operator.buttonSet,
-    operator.chainstitch,
-    operator.bartack
+    operator.automate
   ].forEach(r => {
     if (r !== null && r !== undefined && !isNaN(r) && r > 0) {
       rates.push(r);
@@ -653,7 +670,7 @@ export function extractMonthAndYear(input: string | Date | null | undefined): { 
 /**
  * Helper to merge machine skill rates using Peak Performance (Max Efficiency) per machine type.
  * Rules:
- * - Preserves all unique machine competency columns (lockstitch, overlock, flatseam, special, buttonHole, buttonSet, chainstitch, bartack).
+ * - Preserves all unique machine competency columns (lockstitch, overlock, flatseam, special, automate, buttonHole, buttonSet).
  * - If an operator has multiple entries for the exact same machine type in the same month,
  *   keeps the HIGHEST value (Peak Performance / Max Efficiency).
  * - Applied independently across each machine column so performance on one machine doesn't affect another.
@@ -682,8 +699,7 @@ function mergeMachineRates(existing: Operator, incoming: Operator): void {
   existing.special = mergeRateMax(existing.special, incoming.special);
   existing.buttonHole = mergeRateMax(existing.buttonHole, incoming.buttonHole);
   existing.buttonSet = mergeRateMax(existing.buttonSet, incoming.buttonSet);
-  existing.chainstitch = mergeRateMax(existing.chainstitch, incoming.chainstitch);
-  existing.bartack = mergeRateMax(existing.bartack, incoming.bartack);
+  existing.automate = mergeRateMax(existing.automate, incoming.automate);
 }
 
 /**
@@ -1749,22 +1765,11 @@ export async function fetchOperatorsFromGViz(sheetId: string = "1tA8YyHxFr1xwGWv
       const rawCat = String(cols[idxMachine] ?? cols[16] ?? "").toUpperCase();
       const rawMachineName = String(cols[idxMachineName] ?? cols[7] ?? "").toUpperCase();
 
-      const isLockstitch = rawCat.includes("LOCKSTITCH") || rawCat.includes("SN") || rawCat.includes("SINGLE NEEDLE") ||
-        (!rawCat && (rawMachineName.includes("LOCKSTITCH") || rawMachineName.includes("1NEEDLE") || rawMachineName.includes("SN")));
-      const isOverlock = rawCat.includes("OVERLOCK") || rawCat.includes("OL") || rawCat.includes("OBRAS") ||
-        (!rawCat && (rawMachineName.includes("OVERLOCK") || rawMachineName.includes("OBRAS") || rawMachineName.includes("2NEEDLE OVERLOCK")));
-      const isFlatseam = rawCat.includes("FLATSEAM") || rawCat.includes("COVERSTITCH") || rawCat.includes("FS") || rawCat.includes("KAM") ||
-        (!rawCat && (rawMachineName.includes("FLAT SEAM") || rawMachineName.includes("COVERSTITCH") || rawMachineName.includes("FLATSEAM")));
-      const isSpecial = rawCat.includes("SPECIAL") || rawCat.includes("SP") || rawCat.includes("PRESS") || rawCat.includes("OTOMATIS") ||
-        (!rawCat && (rawMachineName.includes("PRESS") || rawMachineName.includes("HEAT TRANSFER") || rawMachineName.includes("SPECIAL")));
-      const isButtonHole = rawCat.includes("BUTTON HOLE") || rawCat.includes("BUTTON_HOLE") || rawCat.includes("BH") || rawCat.includes("LUBANG KANCING") ||
-        (!rawCat && (rawMachineName.includes("BUTTON HOLE") || rawMachineName.includes("LUBANG KANCING")));
-      const isButtonSet = rawCat.includes("BUTTON SET") || rawCat.includes("BUTTON_SET") || rawCat.includes("BS") || rawCat.includes("PASANG KANCING") ||
-        (!rawCat && (rawMachineName.includes("BUTTON SET") || rawMachineName.includes("PASANG KANCING")));
-      const isChainstitch = rawCat.includes("CHAINSTITCH") || rawCat.includes("CS") || rawCat.includes("KANSAI") ||
-        (!rawCat && (rawMachineName.includes("CHAINSTITCH") || rawMachineName.includes("KANSAI") || rawMachineName.includes("CHAIN STITCH")));
-      const isBartack = rawCat.includes("BARTACK") || rawCat.includes("BT") || rawCat.includes("BAR TACK") ||
-        (!rawCat && (rawMachineName.includes("BARTACK") || rawMachineName.includes("BAR TACK")));
+      // Kategori mesin (kolom Q). MANUAL = helper: tidak pernah dihitung (poin 0, bukan skill mesin).
+      const noCategoryInfo = !rawCat && !rawMachineName;
+      const machineCls = noCategoryInfo ? 'lockstitch' : classifyMachine(rawCat, rawMachineName);
+      if (machineCls === 'manual') pointVal = 0;
+      const fieldVal = (f: ScoredMachineField): number | null => (machineCls === f ? pointVal : null);
 
       const rawDate = cols[idxDate] ?? cols[3] ?? "";
       const rowDateStr = rawDate ? String(rawDate).trim() : "";
@@ -1795,14 +1800,13 @@ export async function fetchOperatorsFromGViz(sheetId: string = "1tA8YyHxFr1xwGWv
         doj: rowDoj,
         workTimeMonths: safeTenure,
         resignDate: (cols[idxDateOfResign] ?? cols[15]) ? String(cols[idxDateOfResign] ?? cols[15]) : null,
-        lockstitch: isLockstitch ? pointVal : (!rawCat && !rawMachineName ? pointVal : null),
-        overlock: isOverlock ? pointVal : null,
-        flatseam: isFlatseam ? pointVal : null,
-        special: isSpecial ? pointVal : null,
-        buttonHole: isButtonHole ? pointVal : null,
-        buttonSet: isButtonSet ? pointVal : null,
-        chainstitch: isChainstitch ? pointVal : null,
-        bartack: isBartack ? pointVal : null,
+        lockstitch: fieldVal('lockstitch'),
+        overlock: fieldVal('overlock'),
+        flatseam: fieldVal('flatseam'),
+        special: fieldVal('special'),
+        automate: fieldVal('automate'),
+        buttonHole: fieldVal('buttonHole'),
+        buttonSet: fieldVal('buttonSet'),
       });
     }
 

@@ -122,6 +122,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
       overlock: 0,
       flatseam: 0,
       special: 0,
+      automate: 0,
       buttonHole: 0,
       buttonSet: 0
     };
@@ -156,6 +157,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
         if (op.overlock && op.overlock > 0) machineCounts.overlock++;
         if (op.flatseam && op.flatseam > 0) machineCounts.flatseam++;
         if (op.special && op.special > 0) machineCounts.special++;
+        if (op.automate && op.automate > 0) machineCounts.automate++;
         if (op.buttonHole && op.buttonHole > 0) machineCounts.buttonHole++;
         if (op.buttonSet && op.buttonSet > 0) machineCounts.buttonSet++;
       }
@@ -790,7 +792,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
                             SN:{stats.machineCounts.lockstitch} · OL:{stats.machineCounts.overlock} · FS:{stats.machineCounts.flatseam}
                           </div>
                           <div className="text-[8.5px] font-bold text-slate-700 font-mono mt-1 leading-none truncate">
-                            SP:{stats.machineCounts.special} · BTN Hole:{stats.machineCounts.buttonHole} · BTN Set:{stats.machineCounts.buttonSet}
+                            SP:{stats.machineCounts.special} · AU:{stats.machineCounts.automate} · BTN Hole:{stats.machineCounts.buttonHole} · BTN Set:{stats.machineCounts.buttonSet}
                           </div>
                         </div>
                       </div>
@@ -813,6 +815,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
                           <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">OL<br/><span className="text-[8px] font-normal">{pdfT.thOverlock}</span></th>
                           <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">FS<br/><span className="text-[8px] font-normal">{pdfT.thFlatseam}</span></th>
                           <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">SP<br/><span className="text-[8px] font-normal">{pdfT.thSpecial}</span></th>
+                          <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">AU<br/><span className="text-[8px] font-normal">Auto</span></th>
                           <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">BTN<br/><span className="text-[8px] font-normal">{pdfT.thButtonHole}</span></th>
                           <th className="py-1 px-1 w-8 border-r border-teal-800 leading-tight">BTN<br/><span className="text-[8px] font-normal">{pdfT.thButtonSet}</span></th>
                           <th className="py-1.5 px-1 w-12 border-r border-teal-800">{pdfT.thMulti}</th>
@@ -869,6 +872,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
                                 <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.overlock, activeMachine === 'OVERLOCK')}</td>
                                 <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.flatseam, activeMachine === 'FLATSEAM')}</td>
                                 <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.special, activeMachine === 'SPECIAL')}</td>
+                                <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.automate, activeMachine === 'AUTOMATE')}</td>
                                 <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.buttonHole, activeMachine === 'BUTTON_HOLE')}</td>
                                 <td className="py-1 px-1 border-r border-slate-200">{renderVal(op.buttonSet, activeMachine === 'BUTTON_SET')}</td>
                                 <td className={`py-1 px-1 font-bold border-r border-slate-200 ${msCount >= 2 ? 'text-emerald-700' : 'text-slate-400'}`}>
@@ -885,7 +889,7 @@ export const ExportPDFModal: React.FC<ExportPDFModalProps> = ({
                           })
                         ) : (
                           <tr>
-                            <td colSpan={includeCurrentOperation ? 14 : 13} className="py-8 text-center text-slate-400">
+                            <td colSpan={includeCurrentOperation ? 15 : 14} className="py-8 text-center text-slate-400">
                               <div className="flex flex-col items-center justify-center gap-1">
                                 <Users className="w-6 h-6 text-slate-300" />
                                 <span className="font-semibold text-xs text-slate-500">

@@ -18,9 +18,12 @@ import {
   StyleHistoryStyle,
   efficiencyPoints,
   exportStyleHistoryXlsx,
-  fetchStyleHistory,
+  fetchStyleHistoryCached,
+  operatorHistoryRows,
 } from '../utils/styleHistory';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { EffPill } from './EffPill';
+import { OperatorHistoryTable } from './OperatorHistoryTable';
 
 interface StyleHistoryTabProps {
   selectedFactory: string; // dari header, mis. "Factory 1"
@@ -38,7 +41,6 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
   const lineName = normalizeLineName(selectedLine);
   const cacheKey = `${factoryName}|${lineName}`;
 
-  const cache = useRef<Map<string, StyleHistoryData>>(new Map());
   const [data, setData] = useState<StyleHistoryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,20 +56,10 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
 
   const load = useCallback(
     async (force = false) => {
-      if (!force) {
-        const cached = cache.current.get(cacheKey);
-        if (cached) {
-          setData(cached);
-          setError(null);
-          return;
-        }
-      }
       setLoading(true);
       setError(null);
       try {
-        const result = await fetchStyleHistory(factoryName, lineName, tx);
-        cache.current.set(cacheKey, result);
-        setData(result);
+        setData(await fetchStyleHistoryCached(factoryName, lineName, tx, force));
       } catch (e: any) {
         setData(null);
         setError(e?.message || tx.errLoad);
@@ -147,34 +139,11 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
     [operatorNik, operators]
   );
 
-  const operatorRows = useMemo(() => {
-    if (!operatorNik || !data) return [] as { styleNo: string; item: StyleHistoryItem }[];
-    const rows: { styleNo: string; item: StyleHistoryItem }[] = [];
-    data.styles.forEach((s) =>
-      s.items.forEach((it) => {
-        if (it.nik === operatorNik) rows.push({ styleNo: s.styleNo, item: it });
-      })
-    );
-    return rows.sort(
-      (a, b) => a.styleNo.localeCompare(b.styleNo, undefined, { numeric: true }) || a.item.process.localeCompare(b.item.process)
-    );
-  }, [operatorNik, data]);
+  const operatorRows = useMemo(() => (operatorNik ? operatorHistoryRows(data, operatorNik) : []), [operatorNik, data]);
 
   const operatorName = operatorRecord?.name || operatorRows[0]?.item.name || operatorNik || '';
 
   // ----- komponen kecil -----
-  const EffPill: React.FC<{ rate: number; title: string }> = ({ rate, title }) => {
-    const p = efficiencyPoints(rate);
-    return (
-      <span
-        title={title}
-        className={`inline-block min-w-[58px] text-center px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${EFF_BADGE[p]}`}
-      >
-        {rate > 0 ? `${rate.toFixed(1)}%` : '-'}
-      </span>
-    );
-  };
-
   const SortTh: React.FC<{ k: SortKey; label: string; align?: 'left' | 'center'; title?: string }> = ({ k, label, align = 'center', title }) => (
     <th className={`py-2.5 px-3 ${align === 'left' ? 'text-left' : 'text-center'}`} title={title}>
       <button
@@ -431,33 +400,7 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
 
                 <div>
                   <h4 className="text-xs font-bold text-[#102A2A] mb-1.5">{tx.opHistory}</h4>
-                  <div className="overflow-x-auto border border-[#E0E8E8] rounded-xl">
-                    <table className="min-w-full text-xs">
-                      <thead>
-                        <tr className="bg-[#EAF5F5] text-[#405858] text-[10px] uppercase tracking-wide">
-                          <th className="py-2 px-3 text-left">{tx.thStyle}</th>
-                          <th className="py-2 px-3 text-left">{tx.thProcess}</th>
-                          <th className="py-2 px-3 text-left">{tx.thMachine}</th>
-                          <th className="py-2 px-3 text-center">{tx.thMaxPcs}</th>
-                          <th className="py-2 px-3 text-center">{tx.thEff}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {operatorRows.map(({ styleNo, item }) => (
-                          <tr key={`${styleNo}|${item.process}`} className="border-t border-[#F1F5F5]">
-                            <td className="py-2 px-3 font-mono font-bold text-[#102A2A] whitespace-nowrap">{styleNo}</td>
-                            <td className="py-2 px-3 text-[#102A2A]">{item.process}</td>
-                            <td className="py-2 px-3 text-[#405858]">{item.machine || '-'}</td>
-                            <td className="py-2 px-3 text-center">
-                              <span className="font-bold tabular-nums">{item.maxPcs.toLocaleString()}</span>
-                              {item.maxPcsDate && <span className="block text-[10px] text-[#8A9BA8]">{tx.onDate(fmtDate(item.maxPcsDate))}</span>}
-                            </td>
-                            <td className="py-2 px-3 text-center"><EffPill rate={item.maxEff} title={tx.effTip(efficiencyPoints(item.maxEff))} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <OperatorHistoryTable rows={operatorRows} />
                 </div>
               </div>
 

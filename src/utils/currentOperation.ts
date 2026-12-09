@@ -11,8 +11,8 @@ import { MachineColumnType, getOperatorActiveMachineColumn, parseFlexibleDate } 
  * Isolasi:
  *  - Tidak mengubah objek Operator, tidak dipakai oleh perhitungan poin, grade, total,
  *    jumlah multi-skill, filter, maupun ranking. Semua itu tetap memakai logika lama (peak).
- *  - Hasilnya HANYA dipakai untuk: teks kolom Current Operation, penanda warna mesin aktif,
- *    dan (opsional) angka poin pada penanda itu.
+ *  - Hasilnya HANYA dipakai untuk: teks kolom Current Operation dan penanda warna mesin aktif.
+ *    Angka poin pada penanda mengikuti peak, kecuali CURRENT_OP_SHOW_LAST_RECORD_POINTS = true.
  *
  * Aturan pemilihan record per NIK:
  *  1. Dari semua baris bertanggal pada bulan & tahun terpilih, ambil yang tanggalnya paling akhir.
@@ -24,10 +24,13 @@ import { MachineColumnType, getOperatorActiveMachineColumn, parseFlexibleDate } 
  */
 
 /**
- * true  = penanda mesin aktif menampilkan poin dari record terakhir tersebut (bukan peak).
- * false = penanda tetap menampilkan poin peak, hanya penempatannya yang mengikuti record terakhir.
+ * false (aktif) = penanda mesin aktif menampilkan poin PEAK (sama dengan yang dipakai total poin),
+ *                 hanya penempatan penanda dan teks Current Operation yang mengikuti record terakhir.
+ *                 Angka di semua kolom mesin sehingga selalu sama dengan total.
+ * true          = penanda menampilkan poin dari record terakhir (bisa lebih rendah dari peak,
+ *                 sehingga jumlah kolom bisa berbeda dari total poin).
  */
-export const CURRENT_OP_SHOW_LAST_RECORD_POINTS = true;
+export const CURRENT_OP_SHOW_LAST_RECORD_POINTS = false;
 
 export interface CurrentOpSnapshot {
   nik: string;
@@ -98,6 +101,7 @@ function pointOfColumn(row: any, col: MachineColumnType | null): number {
     case 'OVERLOCK': return toNumber(row.overlock);
     case 'FLATSEAM': return toNumber(row.flatseam);
     case 'SPECIAL': return toNumber(row.special);
+    case 'AUTOMATE': return toNumber(row.automate);
     case 'BUTTON_HOLE': return toNumber(row.buttonHole);
     case 'BUTTON_SET': return toNumber(row.buttonSet);
     default: return 0;

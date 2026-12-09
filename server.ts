@@ -4,6 +4,77 @@ import fs from "fs";
 import { GoogleGenAI } from "@google/genai";
 import { google } from "googleapis";
 import dotenv from "dotenv";
+// ===== Klasifikasi kategori mesin (salinan dari utils/machineCategory.ts; server berdiri sendiri) =====
+// MANUAL = helper, tidak pernah dihitung. AUTOMATE = kategori ke-7. Chainstitch -> FLATSEAM, Bartack -> SPECIAL.
+type ScoredMachineField =
+  | 'lockstitch'
+  | 'overlock'
+  | 'flatseam'
+  | 'special'
+  | 'buttonHole'
+  | 'buttonSet'
+  | 'automate';
+
+/** Urutan kolom di Skill Matrix. Automate tepat setelah Special. */
+const SCORED_MACHINE_FIELDS: ScoredMachineField[] = [
+  'lockstitch',
+  'overlock',
+  'flatseam',
+  'special',
+  'automate',
+  'buttonHole',
+  'buttonSet',
+];
+
+type MachineClass = ScoredMachineField | 'manual';
+
+const norm = (v: any): string =>
+  String(v ?? '')
+    .toUpperCase()
+    .replace(/[_\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** true bila salah satu token muncul sebagai kata utuh di teks. */
+function hasWord(text: string, tokens: string[]): boolean {
+  return tokens.some((tok) => new RegExp(`(^|[^A-Z0-9])${tok.replace(/\s+/g, '\\s*')}([^A-Z0-9]|$)`).test(text));
+}
+
+function classifyText(text: string): MachineClass | null {
+  if (!text) return null;
+  if (hasWord(text, ['MANUAL'])) return 'manual';
+  if (hasWord(text, ['AUTOMATE', 'AUTOMATIC', 'OTOMATIS'])) return 'automate';
+  if (hasWord(text, ['BUTTON HOLE', 'BUTTONHOLE', 'BH', 'LUBANG KANCING'])) return 'buttonHole';
+  if (hasWord(text, ['BUTTON SET', 'BUTTONSET', 'BS', 'PASANG KANCING'])) return 'buttonSet';
+  if (hasWord(text, ['FLATSEAM', 'FLAT SEAM', 'COVERSTITCH', 'COVER STITCH', 'CHAINSTITCH', 'CHAIN STITCH', 'KANSAI', 'FS', 'KAM', 'CS'])) return 'flatseam';
+  if (hasWord(text, ['SPECIAL', 'BARTACK', 'BAR TACK', 'PRESS', 'HEAT TRANSFER', 'SP', 'BT'])) return 'special';
+  if (hasWord(text, ['LOCKSTITCH', 'SINGLE NEEDLE', '1NEEDLE', '1 NEEDLE', 'SN'])) return 'lockstitch';
+  if (hasWord(text, ['OVERLOCK', 'OBRAS', '2NEEDLE', '2 NEEDLE', 'OL'])) return 'overlock';
+  return null;
+}
+
+/**
+ * Tentukan kategori satu baris data.
+ * @param rawCategory isi kolom Q (Machine Category)
+ * @param machineName isi kolom H (Machine), dipakai bila kategori kosong
+ * @returns 'manual' | nama field mesin. Tidak dikenali -> 'special' (perilaku lama).
+ */
+function classifyMachine(rawCategory: any, machineName: any = ''): MachineClass {
+  const cat = norm(rawCategory);
+  if (cat) {
+    const byCat = classifyText(cat);
+    if (byCat) return byCat;
+    return 'special';
+  }
+  const byName = classifyText(norm(machineName));
+  return byName ?? 'special';
+}
+
+/** true bila baris ini MANUAL (helper): tidak boleh dihitung sebagai poin maupun skill. */
+function isManualCategory(rawCategory: any): boolean {
+  return classifyText(norm(rawCategory)) === 'manual';
+}
+// ===== akhir klasifikasi kategori mesin =====
 
 dotenv.config();
 
@@ -499,8 +570,7 @@ app.get("/api/sheets/operators", async (req, res) => {
       specialRates: number[];
       buttonHoleRates: number[];
       buttonSetRates: number[];
-      bartackRates: number[];
-      chainstitchRates: number[];
+      automateRates: number[];
     }>();
 
     // Helper formatter Factory & Line
@@ -643,13 +713,12 @@ app.get("/api/sheets/operators", async (req, res) => {
           specialRates: [],
           buttonHoleRates: [],
           buttonSetRates: [],
-          bartackRates: [],
-          chainstitchRates: [],
+          automateRates: [],
         });
       }
 
       const op = operatorMap.get(mapKey)!;
-      if (pointVal > 0) {
+      if (pointVal > 0 && !isManualCategory(rawCatVal)) {
         op.pointsRates.push(pointVal);
       }
 
@@ -671,50 +740,17 @@ app.get("/api/sheets/operators", async (req, res) => {
         op.workMonth = parsedWorkMonth;
       }
 
-      // Kelompokkan nilai poin dari Kolom N per Machine Category (bukan nilai production rate)
-      if (pointVal > 0) {
-        if (
-          machineCategory.includes("LOCKSTITCH") || machineCategory === "SN" || machineCategory === "SINGLE NEEDLE" ||
-          (!machineCategory && (machineName.includes("LOCKSTITCH") || machineName.includes("1NEEDLE") || machineName.includes("SN")))
-        ) {
-          op.lockstitchRates.push(pointVal);
-        } else if (
-          machineCategory.includes("OVERLOCK") || machineCategory === "OL" || machineCategory.includes("OBRAS") ||
-          (!machineCategory && (machineName.includes("OVERLOCK") || machineName.includes("OBRAS") || machineName.includes("2NEEDLE OVERLOCK")))
-        ) {
-          op.overlockRates.push(pointVal);
-        } else if (
-          machineCategory.includes("FLATSEAM") || machineCategory.includes("COVERSTITCH") || machineCategory === "FS" || machineCategory.includes("KAM") ||
-          (!machineCategory && (machineName.includes("FLAT SEAM") || machineName.includes("COVERSTITCH") || machineName.includes("FLATSEAM")))
-        ) {
-          op.flatseamRates.push(pointVal);
-        } else if (
-          machineCategory.includes("BUTTON_HOLE") || machineCategory.includes("BUTTON HOLE") || machineCategory.includes("BH") || machineCategory.includes("LUBANG KANCING") ||
-          (!machineCategory && (machineName.includes("BUTTON HOLE") || machineName.includes("LUBANG KANCING")))
-        ) {
-          op.buttonHoleRates.push(pointVal);
-        } else if (
-          machineCategory.includes("BUTTON_SET") || machineCategory.includes("BUTTON SET") || machineCategory.includes("BS") || machineCategory.includes("PASANG KANCING") ||
-          (!machineCategory && (machineName.includes("BUTTON SET") || machineName.includes("PASANG KANCING")))
-        ) {
-          op.buttonSetRates.push(pointVal);
-        } else if (
-          machineCategory.includes("BARTACK") || machineCategory.includes("BAR TACK") || machineCategory.includes("BT") ||
-          (!machineCategory && (machineName.includes("BARTACK") || machineName.includes("BAR TACK")))
-        ) {
-          op.bartackRates.push(pointVal);
-        } else if (
-          machineCategory.includes("CHAINSTITCH") || machineCategory.includes("CHAIN STITCH") || machineCategory.includes("CS") || machineCategory.includes("KANSAI") ||
-          (!machineCategory && (machineName.includes("CHAINSTITCH") || machineName.includes("KANSAI") || machineName.includes("CHAIN STITCH")))
-        ) {
-          op.chainstitchRates.push(pointVal);
-        } else if (
-          machineCategory.includes("SPECIAL") || machineCategory.includes("OTOMATIS") || machineCategory.includes("SP") ||
-          (!machineCategory && (machineName.includes("PRESS") || machineName.includes("HEAT TRANSFER") || machineName.includes("SPECIAL")))
-        ) {
-          op.specialRates.push(pointVal);
-        } else {
-          op.specialRates.push(pointVal);
+      // Kategori mesin dari kolom Q. MANUAL = helper: tidak pernah dihitung (bukan poin, bukan skill).
+      const machineCls = classifyMachine(machineCategory, machineName);
+      if (pointVal > 0 && machineCls !== "manual") {
+        switch (machineCls) {
+          case "lockstitch": op.lockstitchRates.push(pointVal); break;
+          case "overlock": op.overlockRates.push(pointVal); break;
+          case "flatseam": op.flatseamRates.push(pointVal); break;
+          case "buttonHole": op.buttonHoleRates.push(pointVal); break;
+          case "buttonSet": op.buttonSetRates.push(pointVal); break;
+          case "automate": op.automateRates.push(pointVal); break;
+          default: op.specialRates.push(pointVal);
         }
       }
     });
@@ -734,11 +770,10 @@ app.get("/api/sheets/operators", async (req, res) => {
       const special = calcMax(op.specialRates);
       const buttonHole = calcMax(op.buttonHoleRates);
       const buttonSet = calcMax(op.buttonSetRates);
-      const bartack = calcMax(op.bartackRates);
-      const chainstitch = calcMax(op.chainstitchRates);
+      const automate = calcMax(op.automateRates);
 
       // Hitung penjumlahan seluruh poin yang didapat dari mesin-mesin yang dikuasai
-      const activePoints = [lockstitch, overlock, flatseam, special, buttonHole, buttonSet, bartack, chainstitch]
+      const activePoints = [lockstitch, overlock, flatseam, special, buttonHole, buttonSet, automate]
         .filter((r): r is number => r !== null && r > 0);
       
       const totalPoints = activePoints.reduce((a, b) => a + b, 0);
@@ -788,8 +823,7 @@ app.get("/api/sheets/operators", async (req, res) => {
         special,
         buttonHole,
         buttonSet,
-        bartack,
-        chainstitch,
+        automate,
         avgRate: totalPoints,
         points: totalPoints,
         overallGrade,
@@ -1325,7 +1359,7 @@ app.post("/api/gemini/retraining-plan", async (req, res) => {
     const opName = operator.name || "Operator";
     const opNik = operator.nik || "-";
     const workMonths = operator.workTimeMonths ?? 12;
-    const currentPoints = (operator.lockstitch ?? 0) + (operator.overlock ?? 0) + (operator.flatseam ?? 0) + (operator.special ?? 0) + (operator.buttonHole ?? 0) + (operator.buttonSet ?? 0);
+    const currentPoints = (operator.lockstitch ?? 0) + (operator.overlock ?? 0) + (operator.flatseam ?? 0) + (operator.special ?? 0) + (operator.buttonHole ?? 0) + (operator.buttonSet ?? 0) + (operator.automate ?? 0);
 
     const fallbackPlanData = {
       operator_name: opName,

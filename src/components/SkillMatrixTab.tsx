@@ -50,6 +50,9 @@ import {
 } from '../utils/ieCalculations';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { fetchLatestStyle } from '../utils/latestStyle';
+import { classifyMachine } from '../utils/machineCategory';
+import { OperatorDetailModal } from './OperatorDetailModal';
+import { MAX_OPERATOR_SCORE, MAX_POINT_PER_MACHINE } from '../utils/maxOperatorScore';
 import type { MachineColumnType } from '../utils/ieCalculations';
 import { CURRENT_OP_SHOW_LAST_RECORD_POINTS, CurrentOpSnapshot, currentOpKey } from '../utils/currentOperation';
 import { getGradeFromRate, GRADE_BENCHMARKS } from '../data/mockData';
@@ -113,6 +116,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [detailOp, setDetailOp] = useState<Operator | null>(null); // jendela Detail Operator (riwayat style di line ini)
   const [isPointInfoOpen, setIsPointInfoOpen] = useState(false);
 
   // Halaman di belakang jendela tambah/edit operator dan Point Rating System tidak bisa di-scroll
@@ -268,6 +272,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
         if (machineFilter === 'OVERLOCK' && (op.overlock ?? 0) <= 0) return false;
         if (machineFilter === 'FLATSEAM' && (op.flatseam ?? 0) <= 0) return false;
         if (machineFilter === 'SPECIAL' && (op.special ?? 0) <= 0) return false;
+        if (machineFilter === 'AUTOMATE' && (op.automate ?? 0) <= 0) return false;
         if (machineFilter === 'BUTTON_HOLE' && (op.buttonHole ?? 0) <= 0) return false;
         if (machineFilter === 'BUTTON_SET' && (op.buttonSet ?? 0) <= 0) return false;
 
@@ -484,7 +489,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
     } else {
       rawPoints = 0;
     }
-    const finalPoint = isNaN(rawPoints) ? 0 : Math.min(3, Math.max(0, Math.round(rawPoints)));
+    const basePoint = isNaN(rawPoints) ? 0 : Math.min(3, Math.max(0, Math.round(rawPoints)));
 
     const machineName = String(formData.machineName || '1Needle Lockstitch Auto Trim').trim();
     const machineCat = String(formData.machineCategory || 'LOCKSTITCH').toUpperCase();
@@ -492,12 +497,16 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
     const tableCode = String(formData.tableCode || formData.table || '1').trim();
     const process = String(formData.process || 'SEWING').trim();
 
-    const isLock = machineCat.includes('LOCKSTITCH') || machineCat.includes('SN');
-    const isOver = machineCat.includes('OVERLOCK') || machineCat.includes('OL');
-    const isFlat = machineCat.includes('FLATSEAM') || machineCat.includes('COVER');
-    const isSpec = machineCat.includes('SPECIAL');
-    const isBH = machineCat.includes('BUTTON HOLE') || machineCat.includes('BUTTON_HOLE');
-    const isBS = machineCat.includes('BUTTON SET') || machineCat.includes('BUTTON_SET');
+    // Kategori mesin: MANUAL = helper, tidak pernah dihitung (poin 0, bukan skill mesin)
+    const machineCls = classifyMachine(machineCat, machineName);
+    const finalPoint = machineCls === 'manual' ? 0 : basePoint;
+    const isLock = machineCls === 'lockstitch';
+    const isOver = machineCls === 'overlock';
+    const isFlat = machineCls === 'flatseam';
+    const isSpec = machineCls === 'special';
+    const isAuto = machineCls === 'automate';
+    const isBH = machineCls === 'buttonHole';
+    const isBS = machineCls === 'buttonSet';
 
     // Production rate: jika poin 0 maka rate 0%, jika poin > 0 berikan rate realistis
     const prodRate = finalPoint === 0 ? 0 : (formData.productionRate || (finalPoint === 1 ? 60 : finalPoint === 2 ? 80 : 92.44));
@@ -528,6 +537,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       overlock: isOver ? finalPoint : (formData.overlock ?? null),
       flatseam: isFlat ? finalPoint : (formData.flatseam ?? null),
       special: isSpec ? finalPoint : (formData.special ?? null),
+      automate: isAuto ? finalPoint : (formData.automate ?? null),
       buttonHole: isBH ? finalPoint : (formData.buttonHole ?? null),
       buttonSet: isBS ? finalPoint : (formData.buttonSet ?? null),
     };
@@ -596,6 +606,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       'Overlock (Poin)',
       'Flatseam (Poin)',
       'Special (Poin)',
+      'Automate (Poin)',
       'Button Hole (Poin)',
       'Button Set (Poin)',
       'Multiskill Count',
@@ -618,6 +629,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
         op.overlock ?? '-',
         op.flatseam ?? '-',
         op.special ?? '-',
+        op.automate ?? '-',
         op.buttonHole ?? '-',
         op.buttonSet ?? '-',
         getOperatorMultiSkillCount(op),
@@ -828,6 +840,14 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               <span className="inline-flex items-center justify-center px-3.5 sm:px-4 py-1 rounded-lg text-xs font-bold bg-[#475569] text-white shadow-2xs tracking-tight" title="Helper: 0 Poin (Non-Mesin)">
                 Helper (0p)
               </span>
+              <span
+                className="inline-flex items-center justify-center gap-1 px-3.5 sm:px-4 py-1 rounded-lg text-xs font-bold bg-white text-[#475569] border border-slate-300 tracking-tight"
+                title={language === 'id'
+                  ? `Skor maksimal operator: ${MAX_POINT_PER_MACHINE} poin × ${MAX_OPERATOR_SCORE / MAX_POINT_PER_MACHINE} kategori mesin = ${MAX_OPERATOR_SCORE} poin`
+                  : `Maximum operator score: ${MAX_POINT_PER_MACHINE} points × ${MAX_OPERATOR_SCORE / MAX_POINT_PER_MACHINE} machine categories = ${MAX_OPERATOR_SCORE} points`}
+              >
+                {language === 'id' ? 'Skor Maks' : 'Max Score'}: {MAX_OPERATOR_SCORE}p
+              </span>
             </div>
 
             {/* IE Point System (Sejajar tanpa garis pembatas vertikal) */}
@@ -955,6 +975,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               { id: 'OVERLOCK', label: 'Overlock' },
               { id: 'FLATSEAM', label: 'Flatseam' },
               { id: 'SPECIAL', label: 'Special' },
+              { id: 'AUTOMATE', label: 'Automate' },
               { id: 'BUTTON_HOLE', label: 'Button Hole' },
               { id: 'BUTTON_SET', label: 'Button Set' },
             ].map((tab) => (
@@ -1032,6 +1053,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                 <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Overlock</th>
                 <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Flatseam</th>
                 <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Special / Press</th>
+                <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Automate</th>
                 <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Button Hole</th>
                 <th className="sticky top-0 z-20 py-3 px-2 text-center text-[#2AAFA3] bg-[#F4F9F9] border-r border-gray-200 w-28 shadow-[0_1px_0_0_#E5E7EB]">Button Set</th>
                 
@@ -1066,7 +1088,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
             <tbody className="divide-y divide-gray-200">
               {filteredOperators.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 14 : 13} className="py-12 text-center text-[#788888]">
+                  <td colSpan={canEdit ? 15 : 14} className="py-12 text-center text-[#788888]">
                     <div className="flex flex-col items-center justify-center">
                       <User className="w-10 h-10 text-[#C8D8D8] mb-2" />
                       <p className="font-semibold text-sm text-[#304848]">{t.matrix.noOperators}</p>
@@ -1110,9 +1132,16 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       {/* Nama Operator */}
                       <td className="py-3 px-4 text-left">
                         <div>
-                          <span className="font-bold text-gray-800 text-xs block group-hover:text-[#2AAFA3] transition-colors">
-                            {op.name}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDetailOp(op)}
+                            title={language === 'id' ? 'Klik untuk melihat detail dan riwayat style' : 'Click to view details and style history'}
+                            className="text-left cursor-pointer"
+                          >
+                            <span className="font-bold text-gray-800 text-xs block group-hover:text-[#2AAFA3] hover:underline transition-colors">
+                              {op.name}
+                            </span>
+                          </button>
                           <span className="text-[10px] text-gray-400">
                             DOJ: {formatDate(op.doj)}
                           </span>
@@ -1147,6 +1176,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('OVERLOCK', op.overlock), activeMachine === 'OVERLOCK', isHelperOperator)}</td>
                       <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('FLATSEAM', op.flatseam), activeMachine === 'FLATSEAM', isHelperOperator)}</td>
                       <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('SPECIAL', op.special), activeMachine === 'SPECIAL', isHelperOperator)}</td>
+                      <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('AUTOMATE', op.automate), activeMachine === 'AUTOMATE', isHelperOperator)}</td>
                       <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('BUTTON_HOLE', op.buttonHole), activeMachine === 'BUTTON_HOLE', isHelperOperator)}</td>
                       <td className="py-2.5 px-2 text-center border-r border-gray-150 w-28">{renderCellPointBadge(cellPoint('BUTTON_SET', op.buttonSet), activeMachine === 'BUTTON_SET', isHelperOperator)}</td>
 
@@ -1633,8 +1663,10 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       <option value="OVERLOCK">OVERLOCK (Obras / OL)</option>
                       <option value="FLATSEAM">FLATSEAM (Coverstitch / FS)</option>
                       <option value="SPECIAL">SPECIAL (Bartack / Press)</option>
+                      <option value="AUTOMATE">AUTOMATE (Mesin Otomatis)</option>
                       <option value="BUTTON HOLE">BUTTON HOLE (Lubang Kancing)</option>
                       <option value="BUTTON SET">BUTTON SET (Pasang Kancing)</option>
+                      <option value="MANUAL">MANUAL (Helper, tidak dihitung)</option>
                     </select>
                   </div>
                 </div>
@@ -1780,6 +1812,15 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
         </div>,
         document.body
       )}
+
+      {/* DETAIL OPERATOR + RIWAYAT STYLE DI LINE INI */}
+      <OperatorDetailModal
+        operator={detailOp}
+        factoryName={detailOp ? normalizeFactoryName(detailOp.factory) : ''}
+        lineName={detailOp ? normalizeLineName(detailOp.line) : ''}
+        currentOp={detailOp ? currentOpMap?.get(currentOpKey(detailOp)) : undefined}
+        onClose={() => setDetailOp(null)}
+      />
 
       {/* RESIGN CONFIRMATION MODAL */}
       {resignTargetOp && (

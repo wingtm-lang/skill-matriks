@@ -1,5 +1,6 @@
 import { Operator, LineLeader } from "../types";
 import { calculateWorkTimeMonths } from "./ieCalculations";
+import { classifyMachine, isManualCategory } from "./machineCategory";
 
 export const DEFAULT_SPREADSHEET_ID = "1tA8YyHxFr1xwGWvdwHLOXaF9q8SjgbDuxDinzuH6kag";
 export const DEFAULT_SHEETS_API_KEY = "AIzaSyBA08ZGyorJcsIXqe77sTuuNPxsOMWVabw";
@@ -102,8 +103,7 @@ export function parseSheetRowsToOperators(rows: any[][]): {
     specialRates: number[];
     buttonHoleRates: number[];
     buttonSetRates: number[];
-    bartackRates: number[];
-    chainstitchRates: number[];
+    automateRates: number[];
   }>();
 
   // Jika baris pertama adalah header, lewati
@@ -195,15 +195,14 @@ export function parseSheetRowsToOperators(rows: any[][]): {
         specialRates: [],
         buttonHoleRates: [],
         buttonSetRates: [],
-        bartackRates: [],
-        chainstitchRates: [],
+        automateRates: [],
       });
     }
 
     const op = operatorMap.get(mapKey)!;
-    if (pointVal > 0) {
-      op.pointsRates.push(pointVal);
-    }
+    if (pointVal > 0 && !isManualCategory(rawCatVal)) {
+        op.pointsRates.push(pointVal);
+      }
 
     if (doj && op.doj === "-") op.doj = doj;
     if (formattedFactory) op.factory = formattedFactory;
@@ -222,44 +221,17 @@ export function parseSheetRowsToOperators(rows: any[][]): {
       op.workMonth = parsedWorkMonth;
     }
 
-    if (pointVal > 0) {
-      if (
-        machineCategory.includes("LOCKSTITCH") || machineCategory === "SN" || machineCategory === "SINGLE NEEDLE" ||
-        (!machineCategory && (machineName.includes("LOCKSTITCH") || machineName.includes("1NEEDLE") || machineName.includes("SN")))
-      ) {
-        op.lockstitchRates.push(pointVal);
-      } else if (
-        machineCategory.includes("OVERLOCK") || machineCategory === "OL" || machineCategory.includes("OBRAS") ||
-        (!machineCategory && (machineName.includes("OVERLOCK") || machineName.includes("OBRAS") || machineName.includes("2NEEDLE OVERLOCK")))
-      ) {
-        op.overlockRates.push(pointVal);
-      } else if (
-        machineCategory.includes("FLATSEAM") || machineCategory.includes("COVERSTITCH") || machineCategory === "FS" || machineCategory.includes("KAM") ||
-        (!machineCategory && (machineName.includes("FLAT SEAM") || machineName.includes("COVERSTITCH") || machineName.includes("FLATSEAM")))
-      ) {
-        op.flatseamRates.push(pointVal);
-      } else if (
-        machineCategory.includes("BUTTON_HOLE") || machineCategory.includes("BUTTON HOLE") || machineCategory.includes("BH") || machineCategory.includes("LUBANG KANCING") ||
-        (!machineCategory && (machineName.includes("BUTTON HOLE") || machineName.includes("LUBANG KANCING")))
-      ) {
-        op.buttonHoleRates.push(pointVal);
-      } else if (
-        machineCategory.includes("BUTTON_SET") || machineCategory.includes("BUTTON SET") || machineCategory.includes("BS") || machineCategory.includes("PASANG KANCING") ||
-        (!machineCategory && (machineName.includes("BUTTON SET") || machineName.includes("PASANG KANCING")))
-      ) {
-        op.buttonSetRates.push(pointVal);
-      } else if (
-        machineCategory.includes("BARTACK") || machineCategory.includes("BAR TACK") || machineCategory.includes("BT") ||
-        (!machineCategory && (machineName.includes("BARTACK") || machineName.includes("BAR TACK")))
-      ) {
-        op.bartackRates.push(pointVal);
-      } else if (
-        machineCategory.includes("CHAINSTITCH") || machineCategory.includes("CHAIN STITCH") || machineCategory.includes("CS") || machineCategory.includes("KANSAI") ||
-        (!machineCategory && (machineName.includes("CHAINSTITCH") || machineName.includes("KANSAI") || machineName.includes("CHAIN STITCH")))
-      ) {
-        op.chainstitchRates.push(pointVal);
-      } else {
-        op.specialRates.push(pointVal);
+    // Kategori mesin dari kolom Q. MANUAL = helper: tidak pernah dihitung (bukan poin, bukan skill).
+    const machineCls = classifyMachine(machineCategory, machineName);
+    if (pointVal > 0 && machineCls !== "manual") {
+      switch (machineCls) {
+        case "lockstitch": op.lockstitchRates.push(pointVal); break;
+        case "overlock": op.overlockRates.push(pointVal); break;
+        case "flatseam": op.flatseamRates.push(pointVal); break;
+        case "buttonHole": op.buttonHoleRates.push(pointVal); break;
+        case "buttonSet": op.buttonSetRates.push(pointVal); break;
+        case "automate": op.automateRates.push(pointVal); break;
+        default: op.specialRates.push(pointVal);
       }
     }
   });
@@ -277,10 +249,9 @@ export function parseSheetRowsToOperators(rows: any[][]): {
     const special = calcMax(op.specialRates);
     const buttonHole = calcMax(op.buttonHoleRates);
     const buttonSet = calcMax(op.buttonSetRates);
-    const bartack = calcMax(op.bartackRates);
-    const chainstitch = calcMax(op.chainstitchRates);
+    const automate = calcMax(op.automateRates);
 
-    const activePoints = [lockstitch, overlock, flatseam, special, buttonHole, buttonSet, bartack, chainstitch]
+    const activePoints = [lockstitch, overlock, flatseam, special, buttonHole, buttonSet, automate]
       .filter((r): r is number => r !== null && r > 0);
 
     const totalPoints = activePoints.reduce((a, b) => a + b, 0);
@@ -324,8 +295,7 @@ export function parseSheetRowsToOperators(rows: any[][]): {
       special,
       buttonHole,
       buttonSet,
-      bartack,
-      chainstitch,
+      automate,
       avgRate: totalPoints,
       points: totalPoints,
       grade: overallGrade,

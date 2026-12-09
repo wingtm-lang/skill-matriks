@@ -84,8 +84,7 @@ export const getOperatorTotalPoints = (op: Operator): number => {
     op.special,
     op.buttonHole,
     op.buttonSet,
-    op.chainstitch,
-    op.bartack,
+    op.automate,
   ];
   // Poin valid tiap mesin adalah maksimal 3 (dan minimal 0, buang NaN/undefined)
   const validMachinePoints = machinePoints.map(p => {
@@ -131,8 +130,7 @@ export const getOperatorMaxPoints = (op: Operator): number => {
     op.special ?? 0,
     op.buttonHole ?? 0,
     op.buttonSet ?? 0,
-    op.chainstitch ?? 0,
-    op.bartack ?? 0,
+    op.automate ?? 0,
     op.points ?? 0,
   ];
   return Math.max(0, ...machinePoints);
