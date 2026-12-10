@@ -128,6 +128,96 @@ export function operatorHistoryRows(
   });
 }
 
+// ---------- Riwayat satu operator di SEMUA line (aksi getOperatorHistory) ----------
+export interface OperatorHistoryItem {
+  factory: string; // "1", "2", "3A", "3B"
+  line: string; // "9"
+  styleNo: string;
+  process: string;
+  machine: string;
+  maxPcs: number;
+  maxPcsDate: string;
+  lastDate?: string;
+  maxEff: number;
+}
+
+export interface OperatorHistoryData {
+  nik: string;
+  name: string;
+  rowCount: number;
+  items: OperatorHistoryItem[];
+}
+
+/** Satu baris tabel riwayat operator. factory/line boleh kosong (data riwayat per line). */
+export interface OperatorHistoryRow {
+  styleNo: string;
+  item: {
+    process: string;
+    machine: string;
+    maxPcs: number;
+    maxPcsDate: string;
+    lastDate?: string;
+    maxEff: number;
+    factory?: string;
+    line?: string;
+  };
+}
+
+const opHistoryCache = new Map<string, { at: number; promise: Promise<OperatorHistoryData> }>();
+
+/**
+ * Riwayat seluruh line untuk satu NIK. Hasil (dan permintaan yang sedang berjalan) di-cache 5 menit,
+ * jadi membuka operator yang sama lagi, atau mengarahkan kursor lebih dulu (prefetch), langsung cepat.
+ */
+export function fetchOperatorHistory(nik: string, tx: StyleHistoryText, force = false): Promise<OperatorHistoryData> {
+  const key = String(nik || '').trim();
+  const hit = opHistoryCache.get(key);
+  if (!force && hit && Date.now() - hit.at < HISTORY_TTL_MS) return hit.promise;
+
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+    try {
+      const res = await fetch(`${GAS_WEB_APP_URL}?action=getOperatorHistory&nik=${encodeURIComponent(key)}`, { signal: controller.signal });
+      let json: any;
+      try {
+        json = JSON.parse(await res.text());
+      } catch {
+        throw new Error(tx.errInvalidJson);
+      }
+      // Apps Script versi lama tidak mengenal aksi ini dan membalas data sheet penuh tanpa daftar item
+      if (json.status === 'success' && !Array.isArray(json.items)) throw new Error(tx.errOutdatedOp);
+      if (json.status !== 'success') throw new Error(json.message || tx.errLoad);
+      return json as OperatorHistoryData;
+    } catch (err: any) {
+      throw new Error(err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errNetwork);
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  opHistoryCache.set(key, { at: Date.now(), promise });
+  promise.catch(() => opHistoryCache.delete(key)); // jangan simpan kegagalan
+  return promise;
+}
+
+/** Muat riwayat di latar belakang (mis. saat kursor di atas nama operator). Kegagalan diabaikan. */
+export function prefetchOperatorHistory(nik: string, tx: StyleHistoryText): void {
+  fetchOperatorHistory(nik, tx).catch(() => undefined);
+}
+
+/** Baris tabel dari data riwayat operator, yang berjalan paling baru di atas. */
+export function operatorHistoryToRows(data: OperatorHistoryData | null | undefined): OperatorHistoryRow[] {
+  const rows: OperatorHistoryRow[] = (data?.items || []).map((it) => ({ styleNo: it.styleNo, item: it }));
+  const dateOf = (r: OperatorHistoryRow) => r.item.lastDate || r.item.maxPcsDate || '';
+  return rows.sort((a, b) => {
+    const da = dateOf(a);
+    const db = dateOf(b);
+    if (da !== db) return da < db ? 1 : -1;
+    return a.styleNo.localeCompare(b.styleNo, undefined, { numeric: true }) || a.item.process.localeCompare(b.item.process);
+  });
+}
+
 // "yyyy-MM-dd" -> nomor seri tanggal Excel (tidak terpengaruh zona waktu)
 function isoToExcelSerial(iso: string): number | '' {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);

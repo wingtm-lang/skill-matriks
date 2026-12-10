@@ -1,29 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ArrowUpDown, ChevronDown, ChevronRight, Download, Loader2, RefreshCw, Search, Shirt, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronRight, Download, Loader2, RefreshCw, Search, Shirt, } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useStyleHistoryText } from '../i18n/styleHistoryText';
 import { Operator } from '../types';
 import {
-  getGradeFromTotalPoints,
-  getOperatorMultiSkillCount,
-  getOperatorTotalPoints,
   normalizeFactoryName,
   normalizeLineName,
 } from '../utils/ieCalculations';
 import {
-  EFF_BADGE,
   StyleHistoryData,
-  StyleHistoryItem,
   StyleHistoryStyle,
   efficiencyPoints,
   exportStyleHistoryXlsx,
   fetchStyleHistoryCached,
-  operatorHistoryRows,
-} from '../utils/styleHistory';
-import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+  } from '../utils/styleHistory';
 import { EffPill } from './EffPill';
-import { OperatorHistoryTable } from './OperatorHistoryTable';
+import { OperatorDetailModal } from './OperatorDetailModal';
 
 interface StyleHistoryTabProps {
   selectedFactory: string; // dari header, mis. "Factory 1"
@@ -51,8 +43,6 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [operatorNik, setOperatorNik] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-
-  useBodyScrollLock(operatorNik !== null);
 
   const load = useCallback(
     async (force = false) => {
@@ -139,9 +129,15 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
     [operatorNik, operators]
   );
 
-  const operatorRows = useMemo(() => (operatorNik ? operatorHistoryRows(data, operatorNik) : []), [operatorNik, data]);
-
-  const operatorName = operatorRecord?.name || operatorRows[0]?.item.name || operatorNik || '';
+  // nama operator dari data style (dipakai bila operator tidak ada di daftar periode terpilih)
+  const operatorNameFromData = useMemo(() => {
+    if (!operatorNik || !data) return operatorNik || '';
+    for (const st of data.styles) {
+      const it = st.items.find((x) => x.nik === operatorNik);
+      if (it) return it.name || operatorNik;
+    }
+    return operatorNik;
+  }, [operatorNik, data]);
 
   // ----- komponen kecil -----
   const SortTh: React.FC<{ k: SortKey; label: string; align?: 'left' | 'center'; title?: string }> = ({ k, label, align = 'center', title }) => (
@@ -156,10 +152,6 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
       </button>
     </th>
   );
-
-  const gradeInfo = operatorRecord
-    ? getGradeFromTotalPoints(getOperatorTotalPoints(operatorRecord), false)
-    : null;
 
   return (
     <div className="space-y-4 animate-fadeIn">
@@ -345,74 +337,14 @@ export const StyleHistoryTab: React.FC<StyleHistoryTabProps> = ({ selectedFactor
         )}
       </div>
 
-      {/* Detail operator */}
-      {operatorNik &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 bg-[#102A2A]/50 backdrop-blur-xs overflow-hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="style-op-title"
-            onClick={() => setOperatorNik(null)}
-          >
-            <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden border border-[#E0E8E8]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bg-[#183935] text-white p-4 shrink-0 flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-[#A3C8C4] font-bold">{tx.opDetail}</p>
-                  <h3 id="style-op-title" className="text-base font-bold leading-tight">{operatorName}</h3>
-                  <p className="text-[11px] font-mono text-[#A3C8C4]">NIK: {operatorNik}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOperatorNik(null)}
-                  aria-label={tx.close}
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="p-4 space-y-4 overflow-y-auto min-h-0">
-                {operatorRecord && gradeInfo ? (
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="bg-[#F8FAFA] border border-[#E0E8E8] rounded-xl p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#708888]">{tx.opGradePoints}</p>
-                      <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${gradeInfo.cssBadge}`}>{gradeInfo.label}</span>
-                      <p className="text-[10px] font-mono text-[#788888] mt-0.5">{tx.opPoints(getOperatorTotalPoints(operatorRecord))}</p>
-                    </div>
-                    <div className="bg-[#F8FAFA] border border-[#E0E8E8] rounded-xl p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#708888]">{tx.opSkills}</p>
-                      <p className="text-xl font-bold text-[#102A2A] tabular-nums mt-0.5">{getOperatorMultiSkillCount(operatorRecord)}</p>
-                    </div>
-                    <div className="bg-[#F8FAFA] border border-[#E0E8E8] rounded-xl p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#708888]">{tx.opTenure}</p>
-                      <p className="text-xl font-bold text-[#1E5FA8] tabular-nums mt-0.5">
-                        {tx.opMonths(Number(operatorRecord.workTimeMonths) || 0)}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-[#788888] bg-[#F8FAFA] border border-[#E0E8E8] rounded-xl px-3 py-2">{tx.opNoGrade}</p>
-                )}
-
-                <div>
-                  <h4 className="text-xs font-bold text-[#102A2A] mb-1.5">{tx.opHistory}</h4>
-                  <OperatorHistoryTable rows={operatorRows} />
-                </div>
-              </div>
-
-              <div className="p-3 shrink-0 border-t border-[#E0E8E8] flex justify-end">
-                <button type="button" onClick={() => setOperatorNik(null)} className="px-4 py-2 text-xs font-bold text-white bg-[#214E49] hover:bg-[#163F3B] rounded-xl cursor-pointer">
-                  {tx.close}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {/* Detail operator: riwayat seluruh line */}
+      <OperatorDetailModal
+        operator={operatorRecord || null}
+        fallback={operatorNik && !operatorRecord ? { nik: operatorNik, name: operatorNameFromData } : null}
+        factoryName={factoryName}
+        lineName={lineName}
+        onClose={() => setOperatorNik(null)}
+      />
     </div>
   );
 };

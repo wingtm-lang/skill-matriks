@@ -52,6 +52,8 @@ import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { fetchLatestStyle } from '../utils/latestStyle';
 import { classifyMachine } from '../utils/machineCategory';
 import { OperatorDetailModal } from './OperatorDetailModal';
+import { prefetchOperatorHistory } from '../utils/styleHistory';
+import { useStyleHistoryText } from '../i18n/styleHistoryText';
 import { MAX_OPERATOR_SCORE, MAX_POINT_PER_MACHINE } from '../utils/maxOperatorScore';
 import type { MachineColumnType } from '../utils/ieCalculations';
 import { CURRENT_OP_SHOW_LAST_RECORD_POINTS, CurrentOpSnapshot, currentOpKey } from '../utils/currentOperation';
@@ -101,6 +103,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
   currentOpMap,
 }) => {
   const { t, language } = useLanguage();
+  const historyTx = useStyleHistoryText();
   const roleClean = String(userRole || 'viewer').toLowerCase();
   const canEdit = roleClean.includes('editor') || roleClean.includes('master') || roleClean === 'admin';
   const addOpT = t.addOperatorModal;
@@ -1135,14 +1138,16 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                           <button
                             type="button"
                             onClick={() => setDetailOp(op)}
+                            onMouseEnter={() => prefetchOperatorHistory(String(op.nik || op.id).trim(), historyTx)}
+                            onFocus={() => prefetchOperatorHistory(String(op.nik || op.id).trim(), historyTx)}
                             title={language === 'id' ? 'Klik untuk melihat detail dan riwayat style' : 'Click to view details and style history'}
-                            className="text-left cursor-pointer"
+                            className="block max-w-full text-left cursor-pointer"
                           >
                             <span className="font-bold text-gray-800 text-xs block group-hover:text-[#2AAFA3] hover:underline transition-colors">
                               {op.name}
                             </span>
                           </button>
-                          <span className="text-[10px] text-gray-400">
+                          <span className="block text-[10px] text-gray-400">
                             DOJ: {formatDate(op.doj)}
                           </span>
                         </div>
