@@ -101,9 +101,9 @@ export const getOperatorTotalPoints = (op: Operator): number => {
 };
 
 // Menentukan grade berdasarkan total poin sesuai standarisasi PT. Winners International
-export const getGradeFromTotalPoints = (totalPoints: number, isHelper: boolean = false) => {
+export const getGradeFromTotalPoints = (totalPoints: number, _isHelper: boolean = false) => {
   const safePoints = (totalPoints === null || totalPoints === undefined || isNaN(totalPoints)) ? 0 : totalPoints;
-  if (isHelper || safePoints <= 0) {
+  if (safePoints <= 0) {
     return { grade: 'HELPER' as GradeType, label: 'Helper', letter: 'H', cssBadge: 'bg-[#475569] text-white border border-[#334155]' };
   }
   if (safePoints > 13) {

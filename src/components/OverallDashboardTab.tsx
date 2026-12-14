@@ -81,14 +81,14 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
       const pts = op.points || getOperatorTotalPoints(op);
       totalPoints += pts;
 
-      const isHelper = op.grade === 'HELPER' || op.status?.toUpperCase() === 'HELPER' || pts <= 0;
+      const isHelper = pts <= 0;
       if (isHelper) {
         countHelper++;
-      } else if (op.grade === 'S' || pts > 13) {
+      } else if (pts > 13) {
         countS++;
-      } else if (op.grade === 'A' || pts >= 8) {
+      } else if (pts >= 8) {
         countA++;
-      } else if (op.grade === 'B' || pts >= 4) {
+      } else if (pts >= 4) {
         countB++;
       } else {
         countC++;
@@ -169,7 +169,7 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
       item.total++;
 
       const pts = op.points || getOperatorTotalPoints(op);
-      const isHelper = op.grade === 'HELPER' || op.status?.toUpperCase() === 'HELPER' || pts <= 0;
+      const isHelper = pts <= 0;
       // rata-rata poin grade line: memakai poin yang sama dengan penentu grade di tabel ini
       if (INCLUDE_HELPER_IN_LINE_AVERAGE || !isHelper) {
         item.pointSum += pts;
@@ -177,11 +177,11 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
       }
       if (isHelper) {
         item.countHelper++;
-      } else if (op.grade === 'S' || pts > 13) {
+      } else if (pts > 13) {
         item.countS++;
-      } else if (op.grade === 'A' || pts >= 8) {
+      } else if (pts >= 8) {
         item.countA++;
-      } else if (op.grade === 'B' || pts >= 4) {
+      } else if (pts >= 4) {
         item.countB++;
       } else {
         item.countC++;
@@ -251,14 +251,14 @@ export const OverallDashboardTab: React.FC<OverallDashboardTabProps> = ({
       ops.forEach((op) => {
         const pts = op.points || getOperatorTotalPoints(op);
         totalPts += pts;
-        const isHelper = op.grade === 'HELPER' || op.status?.toUpperCase() === 'HELPER' || pts <= 0;
+        const isHelper = pts <= 0;
         if (isHelper) {
           countHelper++;
-        } else if (op.grade === 'S' || pts > 13) {
+        } else if (pts > 13) {
           countS++;
-        } else if (op.grade === 'A' || pts >= 8) {
+        } else if (pts >= 8) {
           countA++;
-        } else if (op.grade === 'B' || pts >= 4) {
+        } else if (pts >= 4) {
           countB++;
         } else {
           countC++;

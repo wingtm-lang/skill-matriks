@@ -282,7 +282,7 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
       : (calculateWorkTimeMonths(op.doj) || 0);
 
     const totalPts = getOperatorTotalPoints(op);
-    const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER' || totalPts <= 0;
+    const isHelper = totalPts <= 0;
     const currentGrade = getGradeFromTotalPoints(totalPts, isHelper);
     const machineInfo = MACHINE_NAMES[machineCat] || MACHINE_NAMES.OVERLOCK;
     const machineLabel = language === 'id' ? machineInfo.nameId : machineInfo.nameEn;
@@ -462,7 +462,7 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
 
   // Selected operator calculations
   const totalPoints = selectedOp ? getOperatorTotalPoints(selectedOp) : 0;
-  const isHelper = selectedOp ? (selectedOp.status?.toUpperCase() === 'HELPER' || (selectedOp as any).grade === 'HELPER' || totalPoints <= 0) : true;
+  const isHelper = totalPoints <= 0;
   const gradeInfo = getGradeFromTotalPoints(totalPoints, isHelper);
 
   return (
@@ -550,7 +550,7 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
               ) : (
                 operators.map((op) => {
                   const opPts = getOperatorTotalPoints(op);
-                  const opHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER' || opPts <= 0;
+                  const opHelper = opPts <= 0;
                   const opGrade = getGradeFromTotalPoints(opPts, opHelper);
                   const machineCount = getOperatorMultiSkillCount(op);
                   return (

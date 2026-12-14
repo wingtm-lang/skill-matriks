@@ -97,10 +97,10 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
       totalActive++;
       const pts = getOperatorTotalPoints(op);
       totalPointsSum += pts;
-      const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER' || (op as any).grade === 'H';
+      const isHelper = pts <= 0;
       const gradeObj = getGradeFromTotalPoints(pts, isHelper);
       const gradeLetter = gradeObj.letter;
-      if (gradeLetter === 'H' || gradeObj.grade === 'HELPER' || isHelper) {
+      if (gradeLetter === 'H' || gradeObj.grade === 'HELPER') {
         gradeCounts.HELPER++;
       } else if (gradeLetter === 'S') {
         gradeCounts.S++;
@@ -320,7 +320,7 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
   const bodyData = targetOperators.map((op, idx) => {
     const isResigned = isOperatorResignedAtPeriod(op, selectedMonth, selectedYear);
     const totalPts = getOperatorTotalPoints(op);
-    const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER' || (op as any).grade === 'H';
+    const isHelper = totalPts <= 0;
     const gradeObj = getGradeFromTotalPoints(totalPts, isHelper);
     const msCount = getOperatorMultiSkillCount(op);
 

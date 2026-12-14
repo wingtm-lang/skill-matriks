@@ -784,9 +784,8 @@ app.get("/api/sheets/operators", async (req, res) => {
       // Grade B: 4 – 7 Poin
       // Grade C: 1 – 3 Poin
       // Helper: 0 Poin (Input Manual)
-      const isHelper = op.status?.toUpperCase() === 'HELPER';
       let overallGrade: "S" | "A" | "B" | "C" | "HELPER" = "HELPER";
-      if (!isHelper && totalPoints > 0) {
+      if (totalPoints > 0) {
         if (totalPoints > 13) overallGrade = "S";
         else if (totalPoints >= 8) overallGrade = "A";
         else if (totalPoints >= 4) overallGrade = "B";

@@ -256,9 +256,8 @@ export function parseSheetRowsToOperators(rows: any[][]): {
 
     const totalPoints = activePoints.reduce((a, b) => a + b, 0);
 
-    const isHelper = op.status?.toUpperCase() === "HELPER";
     let overallGrade: "S" | "A" | "B" | "C" | "HELPER" = "HELPER";
-    if (!isHelper && totalPoints > 0) {
+    if (totalPoints > 0) {
       if (totalPoints > 13) overallGrade = "S";
       else if (totalPoints >= 8) overallGrade = "A";
       else if (totalPoints >= 4) overallGrade = "B";

@@ -75,7 +75,7 @@ export const OperatorDetailModal: React.FC<OperatorDetailModalProps> = ({
 
   const name = operator?.name || data?.name || fallback?.name || nik;
   const total = operator ? getOperatorTotalPoints(operator) : 0;
-  const grade = operator ? getGradeFromTotalPoints(total, total <= 0 || operator.status?.toUpperCase() === 'HELPER') : null;
+  const grade = operator ? getGradeFromTotalPoints(total, total <= 0) : null;
   const tenure = operator
     ? Number(operator.workTimeMonths) > 0 ? Number(operator.workTimeMonths) : calculateWorkTimeMonths(operator.doj) || 0
     : 0;

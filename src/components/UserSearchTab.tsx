@@ -320,7 +320,7 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
 
       const totalPoints = getOperatorTotalPoints(op);
       const tenureMonths = op.workTimeMonths ?? op.workMonth ?? calculateWorkTimeMonths(op.doj) ?? 0;
-      const isHelper = op.status?.toUpperCase() === 'HELPER' || String(op.grade || '').toUpperCase() === 'HELPER' || totalPoints === 0;
+      const isHelper = totalPoints <= 0;
       const gradeInfo = getGradeFromTotalPoints(totalPoints, isHelper);
       const activeMachineCol = getOperatorActiveMachineColumn(op);
 

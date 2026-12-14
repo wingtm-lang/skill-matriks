@@ -874,7 +874,7 @@ export function filterOperatorsByPointInTime(
   // Hitung total grade sebagai PENJUMLAHAN seluruh poin yang didapat dari mesin-mesin yang dikuasai
   let result = Object.values(workerMap).map((op) => {
     const totalPts = getOperatorTotalPoints(op);
-    const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER';
+    const isHelper = totalPts <= 0;
     const gradeObj = getGradeFromTotalPoints(totalPts, isHelper);
 
     // Evaluasi status point-in-time untuk periode bulan & tahun yang dipilih

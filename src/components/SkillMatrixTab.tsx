@@ -285,10 +285,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
         // Filter Grade
         if (selectedGrade !== 'ALL') {
           const totalPts = getOperatorTotalPoints(op);
-          const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER';
-          const g = getGradeFromTotalPoints(totalPts, isHelper);
-          const opGrade = (op as any).grade || g.grade;
-          if (opGrade !== selectedGrade) return false;
+          const g = getGradeFromTotalPoints(totalPts, totalPts <= 0);
+          if (g.grade !== selectedGrade) return false;
         }
 
         return true;
@@ -324,9 +322,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
       counts.ALL++;
       const totalPts = getOperatorTotalPoints(op);
-      const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER';
-      const g = getGradeFromTotalPoints(totalPts, isHelper);
-      const opGrade = ((op as any).grade || g.grade) as keyof typeof counts;
+      const g = getGradeFromTotalPoints(totalPts, totalPts <= 0);
+      const opGrade = g.grade as keyof typeof counts;
       if (counts[opGrade] !== undefined) {
         counts[opGrade]++;
       }
@@ -619,8 +616,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
     const rows = filteredOperators.map((op, idx) => {
       const totalPts = getOperatorTotalPoints(op);
-      const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER';
-      const grade = getGradeFromTotalPoints(totalPts, isHelper);
+      const grade = getGradeFromTotalPoints(totalPts, totalPts <= 0);
       const curOp = (currentOpMap?.get(currentOpKey(op))?.process ?? (op.process || op.currentOperation || '-')).replace(/"/g, '""');
       return [
         idx + 1,
@@ -1106,9 +1102,9 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
               ) : (
                 filteredOperators.map((op, idx) => {
                   const totalPoints = getOperatorTotalPoints(op);
-                  const isHelper = op.status?.toUpperCase() === 'HELPER' || (op as any).grade === 'HELPER' || totalPoints <= 0;
+                  const isHelper = totalPoints <= 0;
                   const gradeInfo = getGradeFromTotalPoints(totalPoints, isHelper);
-                  const isHelperOperator = isHelper || gradeInfo.grade === 'HELPER' || totalPoints <= 0;
+                  const isHelperOperator = totalPoints <= 0;
                   const multiCount = getOperatorMultiSkillCount(op);
                   // Current Operation: record terakhir di bulan terpilih (terisolasi dari data peak)
                   const curOpSnap = currentOpMap?.get(currentOpKey(op));
