@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   ExternalLink,
   ChevronDown,
+  Download,
   Loader2,
   ChevronRight,
   Users,
@@ -32,6 +33,7 @@ import {
   sortFactoriesNumerically
 } from '../utils/ieCalculations';
 import { fetchDirectFromGoogleSheets, getStoredOperatorsCache } from '../utils/sheetParser';
+import { exportOperatorSearchXlsx } from '../utils/operatorSearchExport';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface UserSearchTabProps {
@@ -461,6 +463,28 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
     setVisibleCount(prev => Math.min(prev + BATCH_SIZE, filteredOperators.length));
   }, [filteredOperators.length]);
 
+  // Export seluruh hasil yang lolos filter ke .xlsx (bukan hanya batch yang tampil di layar)
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const handleExportXlsx = useCallback(async () => {
+    if (isExporting || filteredOperators.length === 0) return;
+    setIsExporting(true);
+    setExportError(null);
+    try {
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      await exportOperatorSearchXlsx(filteredOperators, language, `Operator_Search_${stamp}.xlsx`);
+    } catch (e: any) {
+      setExportError(
+        language === 'id'
+          ? `Gagal membuat file: ${e?.message || e}. Pastikan paket 'xlsx' terpasang.`
+          : `Failed to create file: ${e?.message || e}. Make sure the 'xlsx' package is installed.`
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }, [filteredOperators, isExporting, language]);
+
   // Infinite Scroll Trigger via IntersectionObserver
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -805,6 +829,18 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
             </span>
 
             <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleExportXlsx}
+                disabled={isExporting}
+                title={language === 'id' ? 'Unduh seluruh hasil (sesuai filter) ke Excel' : 'Download all results (current filters) to Excel'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EAF5F5] hover:bg-[#D4E8E8] border border-[#D8E5E5] text-[#214E49] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default transition-colors"
+              >
+                {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>Export Excel</span>
+                <span className="font-normal text-[#5A6E6E] tabular-nums">({filteredOperators.length})</span>
+              </button>
+              {exportError && <span className="text-rose-700 font-semibold">{exportError}</span>}
               <span className="inline-flex items-center gap-1 text-[#304848] font-semibold">
                 <Award className="w-3.5 h-3.5 text-[#D0A018]" aria-hidden="true" />
                 <span>{t.searchTab.multiSkillOperators}:</span>
