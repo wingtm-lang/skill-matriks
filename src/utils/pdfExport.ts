@@ -85,6 +85,7 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
     overlock: 0,
     flatseam: 0,
     special: 0,
+    automate: 0,
     buttonHole: 0,
     buttonSet: 0
   };
@@ -119,6 +120,7 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
       if (op.overlock && op.overlock > 0) machineCounts.overlock++;
       if (op.flatseam && op.flatseam > 0) machineCounts.flatseam++;
       if (op.special && op.special > 0) machineCounts.special++;
+      if (op.automate && op.automate > 0) machineCounts.automate++;
       if (op.buttonHole && op.buttonHole > 0) machineCounts.buttonHole++;
       if (op.buttonSet && op.buttonSet > 0) machineCounts.buttonSet++;
     }
@@ -289,9 +291,9 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.8);
     doc.setTextColor(15, 23, 42);
-    doc.text(`SN:${machineCounts.lockstitch} · OL:${machineCounts.overlock} · FS:${machineCounts.flatseam}`, col3X, currentY + 7.8);
-    // Value (Line 2: SP, BTN Hole, BTN Set formatted like SN, OL, FS)
-    doc.text(`SP:${machineCounts.special} · BTN Hole:${machineCounts.buttonHole} · BTN Set:${machineCounts.buttonSet}`, col3X, currentY + 11.2);
+    doc.text(`SN:${machineCounts.lockstitch} · OL:${machineCounts.overlock} · FS:${machineCounts.flatseam} · SP:${machineCounts.special}`, col3X, currentY + 7.8);
+    // Value (Line 2: AU, BTN Hole, BTN Set)
+    doc.text(`AU:${machineCounts.automate} · BTN Hole:${machineCounts.buttonHole} · BTN Set:${machineCounts.buttonSet}`, col3X, currentY + 11.2);
 
     currentY += stripH + 3.5;
   } else {
@@ -309,6 +311,7 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
     isEn ? 'OL\n(Overlock)' : 'OL\n(Obras)',
     'FS\n(Flat)',
     'SP\n(Special)',
+    'AU\n(Auto)',
     'BTN\n(Hole)',
     'BTN\n(Set)',
     'MULTI\nSKILL',
@@ -344,6 +347,7 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
       formatSkillVal(op.overlock),
       formatSkillVal(op.flatseam),
       formatSkillVal(op.special),
+      formatSkillVal(op.automate),
       formatSkillVal(op.buttonHole),
       formatSkillVal(op.buttonSet),
       msCount > 0 ? `${msCount} ${isEn ? 'Mch' : 'Mesin'}` : '-',
@@ -356,75 +360,79 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
   const columnStylesPortraitWithOp: { [key: number]: any } = {
     0: { cellWidth: 7, halign: 'center' }, // No
     1: { cellWidth: 16, halign: 'center', fontStyle: 'bold' }, // NIK
-    2: { cellWidth: 40, halign: 'left', fontStyle: 'bold' }, // Name
+    2: { cellWidth: 35, halign: 'left', fontStyle: 'bold' }, // Name
     3: { cellWidth: 13, halign: 'center' }, // Tenure
-    4: { cellWidth: 31, halign: 'left' }, // Current Operation
+    4: { cellWidth: 27, halign: 'left' }, // Current Operation
     5: { cellWidth: 9, halign: 'center' }, // SN
     6: { cellWidth: 9, halign: 'center' }, // OL
     7: { cellWidth: 9, halign: 'center' }, // FS
     8: { cellWidth: 9, halign: 'center' }, // SP
-    9: { cellWidth: 9, halign: 'center' }, // BTN Hole
-    10: { cellWidth: 9, halign: 'center' }, // BTN Set
-    11: { cellWidth: 14, halign: 'center' }, // Multi skill
-    12: { cellWidth: 13, halign: 'center', fontStyle: 'bold' }, // Total Points
-    13: { cellWidth: 13, halign: 'center', fontStyle: 'bold' } // Grade
+    9: { cellWidth: 9, halign: 'center' }, // AU (Automate)
+    10: { cellWidth: 9, halign: 'center' }, // BTN Hole
+    11: { cellWidth: 9, halign: 'center' }, // BTN Set
+    12: { cellWidth: 14, halign: 'center' }, // Multi skill
+    13: { cellWidth: 13, halign: 'center', fontStyle: 'bold' }, // Total Points
+    14: { cellWidth: 13, halign: 'center', fontStyle: 'bold' } // Grade
   };
 
   const columnStylesPortraitWithoutOp: { [key: number]: any } = {
     0: { cellWidth: 8, halign: 'center' }, // No
     1: { cellWidth: 18, halign: 'center', fontStyle: 'bold' }, // NIK
-    2: { cellWidth: 49, halign: 'left', fontStyle: 'bold' }, // Name
+    2: { cellWidth: 38, halign: 'left', fontStyle: 'bold' }, // Name
     3: { cellWidth: 14, halign: 'center' }, // Tenure
     4: { cellWidth: 11, halign: 'center' }, // SN
     5: { cellWidth: 11, halign: 'center' }, // OL
     6: { cellWidth: 11, halign: 'center' }, // FS
     7: { cellWidth: 11, halign: 'center' }, // SP
-    8: { cellWidth: 11, halign: 'center' }, // BTN Hole
-    9: { cellWidth: 11, halign: 'center' }, // BTN Set
-    10: { cellWidth: 15, halign: 'center' }, // Multi skill
-    11: { cellWidth: 15, halign: 'center', fontStyle: 'bold' }, // Total Points
-    12: { cellWidth: 16, halign: 'center', fontStyle: 'bold' } // Grade
+    8: { cellWidth: 11, halign: 'center' }, // AU (Automate)
+    9: { cellWidth: 11, halign: 'center' }, // BTN Hole
+    10: { cellWidth: 11, halign: 'center' }, // BTN Set
+    11: { cellWidth: 15, halign: 'center' }, // Multi skill
+    12: { cellWidth: 15, halign: 'center', fontStyle: 'bold' }, // Total Points
+    13: { cellWidth: 16, halign: 'center', fontStyle: 'bold' } // Grade
   };
 
   const columnStylesLandscapeWithOp: { [key: number]: any } = {
     0: { cellWidth: 8, halign: 'center' }, // No
     1: { cellWidth: 20, halign: 'center', fontStyle: 'bold' }, // NIK
-    2: { cellWidth: 55, halign: 'left', fontStyle: 'bold' }, // Name
+    2: { cellWidth: 48, halign: 'left', fontStyle: 'bold' }, // Name
     3: { cellWidth: 16, halign: 'center' }, // Tenure
-    4: { cellWidth: 47, halign: 'left' }, // Current Operation
+    4: { cellWidth: 40, halign: 'left' }, // Current Operation
     5: { cellWidth: 14, halign: 'center' }, // SN
     6: { cellWidth: 14, halign: 'center' }, // OL
     7: { cellWidth: 14, halign: 'center' }, // FS
     8: { cellWidth: 14, halign: 'center' }, // SP
-    9: { cellWidth: 14, halign: 'center' }, // BTN Hole
-    10: { cellWidth: 14, halign: 'center' }, // BTN Set
-    11: { cellWidth: 18, halign: 'center' }, // Multi skill
-    12: { cellWidth: 19, halign: 'center', fontStyle: 'bold' }, // Total Points
-    13: { cellWidth: 19, halign: 'center', fontStyle: 'bold' } // Grade
+    9: { cellWidth: 14, halign: 'center' }, // AU (Automate)
+    10: { cellWidth: 14, halign: 'center' }, // BTN Hole
+    11: { cellWidth: 14, halign: 'center' }, // BTN Set
+    12: { cellWidth: 18, halign: 'center' }, // Multi skill
+    13: { cellWidth: 19, halign: 'center', fontStyle: 'bold' }, // Total Points
+    14: { cellWidth: 19, halign: 'center', fontStyle: 'bold' } // Grade
   };
 
   const columnStylesLandscapeWithoutOp: { [key: number]: any } = {
     0: { cellWidth: 10, halign: 'center' }, // No
     1: { cellWidth: 24, halign: 'center', fontStyle: 'bold' }, // NIK
-    2: { cellWidth: 75, halign: 'left', fontStyle: 'bold' }, // Name
+    2: { cellWidth: 59, halign: 'left', fontStyle: 'bold' }, // Name
     3: { cellWidth: 19, halign: 'center' }, // Tenure
     4: { cellWidth: 16, halign: 'center' }, // SN
     5: { cellWidth: 16, halign: 'center' }, // OL
     6: { cellWidth: 16, halign: 'center' }, // FS
     7: { cellWidth: 16, halign: 'center' }, // SP
-    8: { cellWidth: 16, halign: 'center' }, // BTN Hole
-    9: { cellWidth: 16, halign: 'center' }, // BTN Set
-    10: { cellWidth: 20, halign: 'center' }, // Multi skill
-    11: { cellWidth: 21, halign: 'center', fontStyle: 'bold' }, // Total Points
-    12: { cellWidth: 21, halign: 'center', fontStyle: 'bold' } // Grade
+    8: { cellWidth: 16, halign: 'center' }, // AU (Automate)
+    9: { cellWidth: 16, halign: 'center' }, // BTN Hole
+    10: { cellWidth: 16, halign: 'center' }, // BTN Set
+    11: { cellWidth: 20, halign: 'center' }, // Multi skill
+    12: { cellWidth: 21, halign: 'center', fontStyle: 'bold' }, // Total Points
+    13: { cellWidth: 21, halign: 'center', fontStyle: 'bold' } // Grade
   };
 
   const columnStyles = isPortrait
     ? (includeCurrentOperation ? columnStylesPortraitWithOp : columnStylesPortraitWithoutOp)
     : (includeCurrentOperation ? columnStylesLandscapeWithOp : columnStylesLandscapeWithoutOp);
 
-  const gradeColIndex = includeCurrentOperation ? 13 : 12;
-  const multiSkillColIndex = includeCurrentOperation ? 11 : 10;
+  const gradeColIndex = includeCurrentOperation ? 14 : 13;
+  const multiSkillColIndex = includeCurrentOperation ? 12 : 11;
 
   // Run AutoTable
   autoTable(doc, {
@@ -474,8 +482,9 @@ export function generateSkillMatrixPDF(options: PDFExportOptions): jsPDF {
             [mchStartCol + 1]: 'OVERLOCK',
             [mchStartCol + 2]: 'FLATSEAM',
             [mchStartCol + 3]: 'SPECIAL',
-            [mchStartCol + 4]: 'BUTTON_HOLE',
-            [mchStartCol + 5]: 'BUTTON_SET',
+            [mchStartCol + 4]: 'AUTOMATE',
+            [mchStartCol + 5]: 'BUTTON_HOLE',
+            [mchStartCol + 6]: 'BUTTON_SET',
           };
           if (colMachineMap[data.column.index] === activeMachine) {
             const rawVal = String(data.cell.raw || '').trim();
