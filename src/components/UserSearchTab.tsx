@@ -183,7 +183,7 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
   // ============================================================================
   // STRATEGI FETCH DATA DENGAN BACKEND & CLIENT CACHING (KOMPATIBEL DENGAN VERCEL):
   // 1. Cek in-memory client cache (TTL 5 menit) untuk query saat ini.
-  // 2. Coba fetch ke Backend Proxy (/api/sheets/operators?q=...) jika tersedia.
+  // 2. Cari di sisi klien (backend /api/sheets sudah dihapus).
   // 3. Khusus Vercel / Static Hosting (di mana backend express tidak aktif):
   //    - Ambil kumpulan operator dari props `operators`
   //    - Atau ambil dari LocalStorage `getStoredOperatorsCache()`
@@ -217,41 +217,7 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
         return;
       }
 
-      // 2. Fetch ke Backend Proxy dengan search query (jika respons bertipe application/json)
-      let backendMatchedOps: Operator[] | null = null;
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-        const res = await fetch(`/api/sheets/operators?q=${encodeURIComponent(q)}`, {
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        const contentType = res.headers.get('content-type') || '';
-        // Penting: Hanya proses JSON jika backend aktif (di Vercel, SPA rewrite mengembalikan text/html 200 OK)
-        if (res.ok && contentType.includes('application/json')) {
-          const json = await res.json();
-          if (json.success && Array.isArray(json.operators)) {
-            // Verifikasi kembali agar benar-benar terfilter dengan matchOperatorRecord
-            backendMatchedOps = json.operators.filter((op: any) => matchOperatorRecord(op, q));
-          }
-        }
-      } catch (networkErr) {
-        // Backend proxy offline / Vercel static host
-      }
-
-      if (backendMatchedOps !== null) {
-        if (isSubscribed) {
-          searchCacheRef.current.set(q, { data: backendMatchedOps, timestamp: Date.now() });
-          setRawSearchResults(backendMatchedOps);
-          setVisibleCount(BATCH_SIZE);
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      // 3. Fallback Client-Side Search (Sangat Handal untuk Vercel / Netlify / Static Hosting)
+      // 2. Cari di sisi klien (Sangat Handal untuk Vercel / Netlify / Static Hosting)
       if (isSubscribed) {
         let datasetPool: Operator[] = (operators && operators.length > 0) ? operators : [];
 
@@ -264,7 +230,7 @@ function matchOperatorRecord(op: any, rawQuery: string): boolean {
           }
         }
 
-        // Jika masih kosong, fetch langsung dari Google Sheets API v4
+        // Jika masih kosong, fetch langsung dari Supabase
         if (datasetPool.length === 0) {
           try {
             const direct = await fetchDirectFromGoogleSheets();

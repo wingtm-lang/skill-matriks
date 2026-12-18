@@ -1,9 +1,9 @@
 import { Operator, LineLeader } from "../types";
 import { calculateWorkTimeMonths } from "./ieCalculations";
 import { classifyMachine, isManualCategory } from "./machineCategory";
+import { supabase } from "./supabaseClient";
 
 export const DEFAULT_SPREADSHEET_ID = "1tA8YyHxFr1xwGWvdwHLOXaF9q8SjgbDuxDinzuH6kag";
-export const DEFAULT_SHEETS_API_KEY = "AIzaSyBA08ZGyorJcsIXqe77sTuuNPxsOMWVabw";
 export const CACHE_STORAGE_KEY = "WINNERS_OPERATORS_CACHE_V2";
 
 export function parseCsvLine(line: string): string[] {
@@ -360,121 +360,61 @@ export function parseSheetRowsToOperators(rows: any[][]): {
   };
 }
 
-/**
- * Direct Google Sheets fetch from browser (Works on Vercel, Netlify, or any static host)
- * Uses official Google Sheets API v4 with public API key or GViz CSV fallback.
- */
-export async function fetchDirectFromGoogleSheets(): Promise<{
-  operators: Operator[];
-  factories: string[];
-  lines: string[];
-  lineLeaders: LineLeader[];
-  source: string;
-}> {
-  const spreadsheetId = (typeof process !== "undefined" && process.env?.VITE_SPREADSHEET_ID) || DEFAULT_SPREADSHEET_ID;
-  const apiKey = (typeof process !== "undefined" && process.env?.VITE_GOOGLE_SHEETS_API_KEY) || DEFAULT_SHEETS_API_KEY;
+const PAGE = 1000; // batas baris per permintaan Supabase
+const PARALLEL = 6;
 
-  // 1. Google Sheets API v4 Official Direct Browser Fetch (CORS open to all origins, fast, compressed)
-  try {
-    const apiUrl = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/by_worker!A2%3AAG?key=${apiKey}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000); // 12 seconds timeout
-
-    const res = await fetch(apiUrl, { signal: controller.signal });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data.values) && data.values.length > 0) {
-        const parsed = parseSheetRowsToOperators(data.values);
-        if (parsed.operators.length > 0) {
-          // Save to LocalStorage cache
-          try {
-            localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify({
-              timestamp: Date.now(),
-              operators: parsed.operators,
-              factories: parsed.factories,
-              lines: parsed.lines,
-              lineLeaders: parsed.lineLeaders,
-            }));
-          } catch {
-            // ignore storage quota errors
-          }
-          return {
-            ...parsed,
-            source: `Google Sheets API v4 Direct (${parsed.operators.length} records)`,
-          };
-        }
-      }
-    }
-  } catch (err: any) {
-    console.warn("Direct Sheets API v4 fetch error:", err?.message || err);
+async function fetchAll(table: string, order: string[]): Promise<any[]> {
+  const page = async (from: number, count = false) => {
+    let q = supabase.from(table).select('*', count ? { count: 'exact' } : undefined);
+    order.forEach((c) => { q = q.order(c); });
+    const res = await q.range(from, from + PAGE - 1);
+    if (res.error) throw new Error(res.error.message);
+    return res;
+  };
+  const first = await page(0, true);
+  const rows: any[] = [...(first.data || [])];
+  const starts: number[] = [];
+  for (let from = PAGE; from < (first.count || 0); from += PAGE) starts.push(from);
+  for (let i = 0; i < starts.length; i += PARALLEL) {
+    const results = await Promise.all(starts.slice(i, i + PARALLEL).map((f) => page(f)));
+    results.forEach((r) => rows.push(...(r.data || [])));
   }
-
-  // 2. Google Visualization CSV Direct Fetch
-  try {
-    const gvizUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&sheet=by_worker`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-    const gvizResp = await fetch(gvizUrl, { signal: controller.signal });
-    clearTimeout(timeoutId);
-
-    if (gvizResp.ok) {
-      const csvText = await gvizResp.text();
-      const csvLines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
-      if (csvLines.length > 1) {
-        const rows = csvLines.slice(1).map((l) => parseCsvLine(l));
-        const parsed = parseSheetRowsToOperators(rows);
-        if (parsed.operators.length > 0) {
-          try {
-            localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify({
-              timestamp: Date.now(),
-              operators: parsed.operators,
-              factories: parsed.factories,
-              lines: parsed.lines,
-              lineLeaders: parsed.lineLeaders,
-            }));
-          } catch {
-            // ignore
-          }
-          return {
-            ...parsed,
-            source: `Google Visualization CSV Direct (${parsed.operators.length} records)`,
-          };
-        }
-      }
-    }
-  } catch (gvizErr: any) {
-    console.warn("GViz CSV fetch error:", gvizErr?.message || gvizErr);
-  }
-
-  throw new Error("Semua metode sinkronisasi langsung Google Sheets gagal");
+  return rows;
 }
 
-/**
- * Get cached operators from previous session
- */
+// yyyy-MM-dd -> dd-MM-yyyy, sama seperti tampilan di spreadsheet
+const dmy = (iso: string | null) => (iso ? iso.split('-').reverse().join('-') : '');
+const txt = (v: any) => (v === null || v === undefined ? '' : String(v));
+
+// Nama fungsi dipertahankan agar pemanggil lama tetap jalan. Sumber data: Supabase.
+export async function fetchDirectFromGoogleSheets() {
+  const [perf, staff] = await Promise.all([
+    fetchAll('v_worker_performance', ['id']),
+    fetchAll('line_staff', ['factory', 'line']),
+  ]);
+  // Susunan kolom A..R sama dengan sheet by_worker
+  const rows: any[][] = [['Factory']];
+  perf.forEach((r) => rows.push([
+    r.factory, r.line, txt(r.table_no), dmy(r.work_date), r.nik, txt(r.nama), dmy(r.date_of_join),
+    txt(r.machine), txt(r.style_no), txt(r.process), txt(r.meta), txt(r.production),
+    txt(r.production_rate), txt(r.poin), txt(r.work_month), dmy(r.date_of_resign),
+    txt(r.machine_category), r.status,
+  ]));
+  // Kolom AC..AG: pimpinan lini
+  staff.forEach((s) => {
+    const row: any[] = new Array(33).fill('');
+    row.splice(28, 5, s.factory, s.line, txt(s.chief), txt(s.supervisor), txt(s.ie));
+    rows.push(row);
+  });
+  return { ...parseSheetRowsToOperators(rows), source: `Supabase (${perf.length} baris)` };
+}
+
+// Cache localStorage tidak dipakai lagi: data karyawan tidak disimpan di browser.
 export function getStoredOperatorsCache(): {
   operators: Operator[];
   factories: string[];
   lines: string[];
   lineLeaders: LineLeader[];
 } | null {
-  try {
-    const stored = localStorage.getItem(CACHE_STORAGE_KEY);
-    if (!stored) return null;
-    const parsed = JSON.parse(stored);
-    if (parsed && Array.isArray(parsed.operators) && parsed.operators.length > 0) {
-      return {
-        operators: parsed.operators,
-        factories: parsed.factories || [],
-        lines: parsed.lines || [],
-        lineLeaders: parsed.lineLeaders || [],
-      };
-    }
-  } catch {
-    // ignore
-  }
   return null;
 }

@@ -1,4 +1,5 @@
-import { GAS_WEB_APP_URL, formatFactoryForSheet } from './ieCalculations';
+import { formatFactoryForSheet } from './ieCalculations';
+import { supabase } from './supabaseClient';
 import { CuttingText } from '../i18n/cuttingText';
 
 // ---------- KONSTANTA ----------
@@ -107,81 +108,73 @@ export function factoryDisplayName(code: string): string {
   return c ? `Factory ${c}` : '-';
 }
 
-// ---------- KOMUNIKASI KE APPS SCRIPT ----------
-async function gasRequest(tx: CuttingText, url: string, init?: RequestInit, timeoutMs = 25000): Promise<any> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
-    const text = await res.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error(tx.errInvalidJson);
-    }
-  } finally {
-    clearTimeout(timer);
-  }
-}
+// ---------- KOMUNIKASI KE SUPABASE ----------
+const PAGE = 1000; // batas baris per permintaan Supabase
+const todayWIB = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
+const toCuttingRow = (r: any): CuttingRow => ({
+  rowNumber: Number(r.id),
+  factory: String(r.factory || '').toUpperCase(),
+  month: String(r.month || '').slice(0, 7),
+  nik: String(r.nik),
+  name: String(r.nama || '').toUpperCase(),
+  doj: r.date_of_join || '',
+  tenureMonths: r.date_of_join ? Number(r.masa_kerja_bln) : null,
+  scores: [
+    r.sponging, r.cam_lectra, r.potong_manual, r.band_knife, r.setting_panel, r.marker,
+    r.spreading, r.numbering, r.ganti_reject, r.loading, r.binding,
+  ].map(Number),
+  total: Number(r.total),
+  masteredCount: Number(r.jumlah_proses_2),
+  average: Number(r.rata_rata),
+  grade: r.grade as CuttingGrade,
+});
 
 /**
- * Ambil seluruh riwayat penilaian cutting (operator resign sudah disaring oleh server).
+ * Ambil seluruh riwayat penilaian cutting (operator resign sudah disaring oleh database).
  * scopeFactory: nama factory ("Factory 3A") atau null / "All Factory" untuk semua.
  * Melempar Error dengan pesan yang sudah diterjemahkan.
  */
 export async function fetchCuttingRows(scopeFactory: string | null | undefined, tx: CuttingText): Promise<CuttingRow[]> {
   const isAll = !scopeFactory || /^all(\s*factory|\s*factories)?$/i.test(scopeFactory.trim());
-  const factoryParam = isAll ? 'all' : formatFactoryForSheet(scopeFactory as string);
-  try {
-    const result = await gasRequest(
-      tx,
-      `${GAS_WEB_APP_URL}?action=getCutting&factory=${encodeURIComponent(factoryParam)}`
-    );
-    if (result.status !== 'success' || !Array.isArray(result.rows)) {
-      throw new Error(result.message || tx.errLoad);
-    }
-    return result.rows as CuttingRow[];
-  } catch (err: any) {
-    throw new Error(err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errLoad);
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase.from('v_cutting_skill').select('*').order('id');
+    if (!isAll) q = q.eq('factory', formatFactoryForSheet(scopeFactory as string));
+    const { data, error } = await q.range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message || tx.errLoad);
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE) break;
   }
+  return rows.map(toCuttingRow);
 }
 
-/** Validasi NIK ke sheet date_of_join (nama + tanggal join). */
+/** Validasi NIK ke tabel karyawan (nama + tanggal join). */
 export async function lookupCuttingOperator(
   nik: string,
   tx: CuttingText
 ): Promise<{ ok: true; data: CuttingLookupData } | { ok: false; message: string }> {
   const clean = String(nik || '').trim();
   if (!clean) return { ok: false, message: tx.nikRequired };
-  try {
-    const result = await gasRequest(
-      tx,
-      `${GAS_WEB_APP_URL}?action=lookupDateOfJoin&nik=${encodeURIComponent(clean)}`,
-      undefined,
-      15000
-    );
-    if (result.status === 'success' && result.found && result.data) {
-      const d = result.data;
-      return {
-        ok: true,
-        data: {
-          nik: String(d.nik || clean),
-          name: String(d.name || '').toUpperCase(),
-          dojISO: String(d.dojISO || ''),
-          isResigned: Boolean(d.isResigned),
-          resignISO: String(d.resignISO || ''),
-        },
-      };
-    }
-    return { ok: false, message: result.message || tx.nikNotFound(clean) };
-  } catch (err: any) {
-    return { ok: false, message: err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errNetwork };
-  }
+  const { data, error } = await supabase.from('workers').select('*').eq('nik', clean).maybeSingle();
+  if (error) return { ok: false, message: error.message || tx.errNetwork };
+  if (!data) return { ok: false, message: tx.nikNotFound(clean) };
+  const resignISO = data.date_of_resign || '';
+  return {
+    ok: true,
+    data: {
+      nik: data.nik,
+      name: String(data.nama || '').toUpperCase(),
+      dojISO: data.date_of_join || '',
+      isResigned: !!resignISO && resignISO <= todayWIB(),
+      resignISO,
+    },
+  };
 }
 
 /**
- * Simpan penilaian (form 1 operator atau import banyak baris) lewat POST.
- * Server memvalidasi semua baris; satu salah = seluruhnya ditolak.
+ * Simpan penilaian (form 1 operator atau import banyak baris).
+ * Database memvalidasi semua baris; satu salah = seluruhnya ditolak.
  * Jika ada NIK + bulan yang sudah ada dan overwrite=false -> status "confirm_overwrite".
  */
 export async function saveCuttingScores(
@@ -193,50 +186,41 @@ export async function saveCuttingScores(
   },
   tx: CuttingText
 ): Promise<SaveResult> {
-  try {
-    const result = await gasRequest(
-      tx,
-      GAS_WEB_APP_URL,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'saveCutting',
-          factory: formatFactoryForSheet(args.factory),
-          month: args.month,
-          rows: args.rows,
-          overwrite: Boolean(args.overwrite),
-        }),
-      },
-      60000
-    );
-    if (result.status === 'success') {
-      return {
-        status: 'success',
-        message: result.message || tx.saveOkDefault,
-        inserted: Number(result.inserted || 0),
-        overwritten: Number(result.overwritten || 0),
-      };
-    }
-    if (result.status === 'confirm_overwrite') {
-      return {
-        status: 'confirm_overwrite',
-        message: result.message || tx.confirmDefault,
-        duplicates: Array.isArray(result.duplicates) ? result.duplicates : [],
-        totalRows: Number(result.totalRows || 0),
-      };
-    }
+  const { data, error } = await supabase.rpc('save_cutting', {
+    p_factory: formatFactoryForSheet(args.factory),
+    p_month: args.month,
+    p_rows: args.rows,
+    p_overwrite: Boolean(args.overwrite),
+  });
+  if (error) {
+    const denied = /row-level security|permission denied/i.test(error.message);
     return {
       status: 'error',
-      message: result.message || tx.saveFailDefault,
-      errors: Array.isArray(result.errors) ? result.errors : undefined,
-    };
-  } catch (err: any) {
-    return {
-      status: 'error',
-      message: err?.name === 'AbortError' ? tx.errTimeoutSave : err?.message || tx.errNetwork,
+      message: denied ? 'Anda tidak berhak menyimpan penilaian untuk factory ini.' : error.message || tx.errNetwork,
     };
   }
+  const result: any = data || {};
+  if (result.status === 'success') {
+    return {
+      status: 'success',
+      message: result.message || tx.saveOkDefault,
+      inserted: Number(result.inserted || 0),
+      overwritten: Number(result.overwritten || 0),
+    };
+  }
+  if (result.status === 'confirm_overwrite') {
+    return {
+      status: 'confirm_overwrite',
+      message: result.message || tx.confirmDefault,
+      duplicates: Array.isArray(result.duplicates) ? result.duplicates : [],
+      totalRows: Number(result.totalRows || 0),
+    };
+  }
+  return {
+    status: 'error',
+    message: result.message || tx.saveFailDefault,
+    errors: Array.isArray(result.errors) ? result.errors : undefined,
+  };
 }
 
 // ---------- OLAH DATA ----------

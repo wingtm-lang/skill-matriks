@@ -1,9 +1,10 @@
-import { GAS_WEB_APP_URL, formatFactoryForSheet } from './ieCalculations';
+import { formatFactoryForSheet } from './ieCalculations';
+import { supabase } from './supabaseClient';
 import { StyleHistoryText } from '../i18n/styleHistoryText';
 
 /**
- * Riwayat style per line. Data dihitung oleh Apps Script (action getStyleHistory) langsung dari
- * sheet by_worker, terpisah dari data operator di aplikasi, jadi tidak memengaruhi perhitungan lain.
+ * Riwayat style per line. Data dihitung database (fungsi style_history) langsung dari
+ * tabel worker_performance, terpisah dari data operator di aplikasi, jadi tidak memengaruhi perhitungan lain.
  */
 
 export interface StyleHistoryItem {
@@ -56,35 +57,63 @@ export function lineCodeOf(lineName: string): string {
   return m ? String(parseInt(m[0], 10)) : String(lineName || '').trim();
 }
 
+const PAGE = 1000; // batas baris per permintaan Supabase
+
+// Baca hasil fungsi database per halaman (urutan hasil sudah pasti)
+async function rpcAll(fn: string, args: Record<string, unknown>): Promise<any[]> {
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.rpc(fn, args).range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
+}
+
 export async function fetchStyleHistory(
   factoryName: string,
   lineName: string,
   tx: StyleHistoryText
 ): Promise<StyleHistoryData> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
+  const factory = formatFactoryForSheet(factoryName);
+  const line = lineCodeOf(lineName);
+  let rows: any[];
   try {
-    const url =
-      `${GAS_WEB_APP_URL}?action=getStyleHistory` +
-      `&factory=${encodeURIComponent(formatFactoryForSheet(factoryName))}` +
-      `&line=${encodeURIComponent(lineCodeOf(lineName))}`;
-    const res = await fetch(url, { signal: controller.signal });
-    const text = await res.text();
-    let json: any;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new Error(tx.errInvalidJson);
-    }
-    // Apps Script versi lama tidak mengenal aksi ini dan membalas data sheet penuh tanpa daftar style
-    if (json.status === 'success' && !Array.isArray(json.styles)) throw new Error(tx.errOutdated);
-    if (json.status !== 'success') throw new Error(json.message || tx.errLoad);
-    return json as StyleHistoryData;
+    rows = await rpcAll('style_history', { p_factory: factory, p_line: line });
   } catch (err: any) {
-    throw new Error(err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errNetwork);
-  } finally {
-    clearTimeout(timer);
+    throw new Error(err?.message || tx.errLoad);
   }
+  const map = new Map<string, StyleHistoryStyle>();
+  rows.forEach((r) => {
+    let st = map.get(r.style_no);
+    if (!st) {
+      st = {
+        styleNo: r.style_no,
+        firstDate: r.first_date || '',
+        lastDate: r.style_last_date || '',
+        days: Number(r.days),
+        processCount: Number(r.process_count),
+        operatorCount: Number(r.operator_count),
+        avgEfficiency: Number(r.avg_efficiency),
+        records: 0,
+        items: [],
+      };
+      map.set(r.style_no, st);
+    }
+    st.items.push({
+      process: r.process,
+      machine: r.machine || '',
+      nik: r.nik,
+      name: String(r.nama || '').toUpperCase(),
+      maxPcs: Math.round(Number(r.max_pcs)),
+      maxPcsDate: r.max_pcs_date || '',
+      lastDate: r.last_date || '',
+      maxEff: Number(r.max_eff),
+    });
+    st.records = st.items.length;
+  });
+  return { factory, line, rowCount: rows.length, styles: Array.from(map.values()) };
 }
 
 // Cache di memori (5 menit) dipakai bersama menu Riwayat Style dan jendela detail operator di Skill Matrix
@@ -128,7 +157,7 @@ export function operatorHistoryRows(
   });
 }
 
-// ---------- Riwayat satu operator di SEMUA line (aksi getOperatorHistory) ----------
+// ---------- Riwayat satu operator di SEMUA line (fungsi operator_history) ----------
 export interface OperatorHistoryItem {
   factory: string; // "1", "2", "3A", "3B"
   line: string; // "9"
@@ -174,26 +203,30 @@ export function fetchOperatorHistory(nik: string, tx: StyleHistoryText, force = 
   const hit = opHistoryCache.get(key);
   if (!force && hit && Date.now() - hit.at < HISTORY_TTL_MS) return hit.promise;
 
-  const promise = (async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 60000);
+  const promise = (async (): Promise<OperatorHistoryData> => {
+    let rows: any[];
     try {
-      const res = await fetch(`${GAS_WEB_APP_URL}?action=getOperatorHistory&nik=${encodeURIComponent(key)}`, { signal: controller.signal });
-      let json: any;
-      try {
-        json = JSON.parse(await res.text());
-      } catch {
-        throw new Error(tx.errInvalidJson);
-      }
-      // Apps Script versi lama tidak mengenal aksi ini dan membalas data sheet penuh tanpa daftar item
-      if (json.status === 'success' && !Array.isArray(json.items)) throw new Error(tx.errOutdatedOp);
-      if (json.status !== 'success') throw new Error(json.message || tx.errLoad);
-      return json as OperatorHistoryData;
+      rows = await rpcAll('operator_history', { p_nik: key });
     } catch (err: any) {
-      throw new Error(err?.name === 'AbortError' ? tx.errTimeout : err?.message || tx.errNetwork);
-    } finally {
-      clearTimeout(timer);
+      throw new Error(err?.message || tx.errLoad);
     }
+    const sheetNama = await supabase.from('workers').select('nama').eq('nik', key).maybeSingle();
+    return {
+      nik: key,
+      name: String(sheetNama.data?.nama || '').toUpperCase(),
+      rowCount: rows.length,
+      items: rows.map((r) => ({
+        factory: r.factory,
+        line: r.line,
+        styleNo: r.style_no,
+        process: r.process,
+        machine: r.machine || '',
+        maxPcs: Math.round(Number(r.max_pcs)),
+        maxPcsDate: r.max_pcs_date || '',
+        lastDate: r.last_date || '',
+        maxEff: Number(r.max_eff),
+      })),
+    };
   })();
 
   opHistoryCache.set(key, { at: Date.now(), promise });

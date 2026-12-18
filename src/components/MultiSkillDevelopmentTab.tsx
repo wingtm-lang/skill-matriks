@@ -34,12 +34,13 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import { ExportPDFModal } from './ExportPDFModal';
 import { SkillCountDistribution } from './SkillCountDistribution';
+import { supabase } from '../utils/supabaseClient';
 
 /**
  * ============================================================================
  * SCHEMA SPECIFICATION: AI Multi-Skill Retraining Roadmap (Structured JSON)
  * ============================================================================
- * The backend (/api/gemini/retraining-plan) and client-side fallback produce
+ * The Edge Function (retraining-plan) and client-side fallback produce
  * a structured JSON object according to this contract:
  *
  * {
@@ -405,45 +406,34 @@ export const MultiSkillDevelopmentTab: React.FC<MultiSkillDevelopmentTabProps> =
     let textFallbackResult: string | null = null;
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
-
-      const response = await fetch('/api/gemini/retraining-plan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          operator: selectedOp,
+      // Dibatasi 35 detik; bila gagal/timeout, dipakai generator bawaan di bawah.
+      const call = supabase.functions.invoke('retraining-plan', {
+        body: {
+          operator: {
+            name: selectedOp.name,
+            nik: selectedOp.nik,
+            workTimeMonths: selectedOp.workTimeMonths,
+            lockstitch: selectedOp.lockstitch,
+            overlock: selectedOp.overlock,
+            flatseam: selectedOp.flatseam,
+            special: selectedOp.special,
+            buttonHole: selectedOp.buttonHole,
+            buttonSet: selectedOp.buttonSet,
+            automate: selectedOp.automate,
+          },
           targetMachine,
           line: selectedLine,
           factory: selectedFactory,
-        }),
+        },
       });
-
-      clearTimeout(timeoutId);
-
-      const contentType = response.headers.get('content-type') || '';
-      if (response.ok && contentType.includes('application/json')) {
-        const data = await response.json();
-        if (data) {
-          if (data.planData && Array.isArray(data.planData.weeks)) {
-            structuredResult = data.planData;
-          } else if (typeof data.plan === 'string') {
-            try {
-              const parsed = JSON.parse(data.plan);
-              if (parsed && Array.isArray(parsed.weeks)) {
-                structuredResult = parsed;
-              } else {
-                textFallbackResult = data.plan;
-              }
-            } catch {
-              textFallbackResult = data.plan;
-            }
-          }
-        }
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 35000));
+      const res: any = await Promise.race([call, timeout]);
+      const plan = res?.data?.planData;
+      if (plan && Array.isArray(plan.weeks) && plan.weeks.length > 0) {
+        structuredResult = plan;
       }
     } catch (err) {
-      // Backend proxy offline / Vercel SPA static hosting rewrite fallback
+      // Edge Function tidak tersedia / error jaringan: pakai generator bawaan
     }
 
     // Jika di Vercel atau belum ada data terstruktur, gunakan Client-Side IE Roadmap Generator yang presisi

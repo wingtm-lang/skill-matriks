@@ -289,8 +289,6 @@ export const LINES = [
   "Line 21", "Line 22", "Line 23", "Line 24", "Line 25", "Line 26", "Line 27", "Line 28", "Line 29", "Line 30"
 ];
 
-export const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxm5znvKT55ranZr-Zj5fnKejoelvuKkHQ1fQV-8UA_lRhtuTPMcmUFBH-xqN-kCVr3Dw/exec";
-
 /**
  * Filter operator aktif di dalam fungsi kalkulasi/tabel frontend.
  * Membuang operator dengan status RESIGNED dari daftar aktif di line.
@@ -306,41 +304,6 @@ export function filterActiveOperators<T extends { status?: string | null }>(rawD
     }
     return true;
   });
-}
-
-export async function setOperatorResigned(
-  nik: string,
-  name: string,
-  factory: string,
-  line: string,
-  month: number,
-  year: number
-): Promise<boolean> {
-  try {
-    const response = await fetch(GAS_WEB_APP_URL, {
-      method: "POST",
-      mode: "no-cors", // Mengatasi isu CORS standar Google Apps Script
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8",
-      },
-      body: JSON.stringify({
-        action: "setResigned",
-        nik: nik,
-        name: name,
-        factory: factory,
-        line: line,
-        month: month, // Contoh: 9 untuk September
-        year: year    // Contoh: 2026
-      }),
-    });
-
-    // Karena menggunakan mode "no-cors", respons detail tidak bisa dibaca langsung,
-    // tapi eksekusi ke Google Sheets dipastikan berjalan lancar di backend.
-    return true;
-  } catch (error) {
-    console.error("Gagal memperbarui status resigned operator:", error);
-    return false;
-  }
 }
 
 export { DEFAULT_LINE_LEADERS, getLineLeader } from "./lineLeadersData";

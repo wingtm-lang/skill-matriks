@@ -1,3 +1,4 @@
+import { supabase } from './supabaseClient';
 import { classifyMachine, recognizeMachineClass, ScoredMachineField } from './machineCategory';
 import { Operator, GarmentStyle, WorkstationAssignment, LineBalancingResult, MachineCategory, RawSheetRow, LineLeader } from '../types';
 import { 
@@ -1177,7 +1178,6 @@ export function processActualMonthlyHeadcount(
   };
 }
 
-export const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxm5znvKT55ranZr-Zj5fnKejoelvuKkHQ1fQV-8UA_lRhtuTPMcmUFBH-xqN-kCVr3Dw/exec";
 
 /**
  * Kalkulasi selisih bulan (masa kerja) dari string Date of Join (DOJ).
@@ -1308,37 +1308,18 @@ export function filterActiveOperators<T extends { status?: string | null; dateOf
 
 export async function setOperatorResigned(
   nik: string,
-  name: string,
-  factory: string,
-  line: string,
-  month: number,
-  year: number
+  _name: string,
+  _factory: string,
+  _line: string,
+  _month: number,
+  _year: number
 ): Promise<boolean> {
-  try {
-    const response = await fetch(GAS_WEB_APP_URL, {
-      method: "POST",
-      mode: "no-cors", // Mengatasi isu CORS standar Google Apps Script
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8",
-      },
-      body: JSON.stringify({
-        action: "setResigned",
-        nik: nik,
-        name: name,
-        factory: factory,
-        line: line,
-        month: month, // Contoh: 9 untuk September
-        year: year    // Contoh: 2026
-      }),
-    });
-
-    // Karena menggunakan mode "no-cors", respons detail tidak bisa dibaca langsung,
-    // tapi eksekusi ke Google Sheets dipastikan berjalan lancar di backend.
-    return true;
-  } catch (error) {
-    console.error("Gagal memperbarui status resigned operator:", error);
-    return false;
-  }
+  // Sama seperti Apps Script lama: tanggal resign = hari ini (WIB)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const { data, error } = await supabase
+    .from('workers').update({ date_of_resign: today }).eq('nik', String(nik).trim()).select('nik');
+  if (error) console.error('Gagal menyimpan status resign:', error.message);
+  return !error && !!data && data.length > 0;
 }
 
 export interface NikLookupResult {
@@ -1358,102 +1339,17 @@ export interface NikLookupResult {
 export async function lookupNikFromDateOfJoin(nikToSearch: string): Promise<NikLookupResult | null> {
   const cleanNik = String(nikToSearch || '').trim();
   if (!cleanNik) return null;
-
-  // 1. Tier 1: Coba Express backend /api/sheets/date-of-join (berfungsi di AI Studio & backend container)
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(`/api/sheets/date-of-join?nik=${encodeURIComponent(cleanNik)}`, {
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const json = await res.json();
-      if (json.success && json.found && json.data) {
-        return {
-          nik: json.data.nik || cleanNik,
-          name: String(json.data.name || '').toUpperCase(),
-          doj: json.data.doj || '-',
-          workTimeMonths: json.data.workTimeMonths ?? calculateWorkTimeMonths(json.data.doj),
-          factory: json.data.factory,
-          line: json.data.line,
-          status: json.data.status || 'ACTIVE'
-        };
-      }
-    }
-  } catch (backendErr) {
-    console.info('Backend lookup tidak tersedia, beralih ke Vercel direct client-side lookup.');
-  }
-
-  // 2. Tier 2: Direct Google Visualization CSV query (100% BEKERJA DI VERCEL, CORS OPEN, TANPA BUTUH API KEY)
-  try {
-    const gvizUrl = "https://docs.google.com/spreadsheets/d/1tA8YyHxFr1xwGWvdwHLOXaF9q8SjgbDuxDinzuH6kag/gviz/tq?tqx=out:csv&sheet=date_of_join";
-    const res = await fetch(gvizUrl);
-    if (res.ok) {
-      const csvText = await res.text();
-      const lines = csvText.split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        // Parse CSV baris dengan regex penangkap tanda kutip
-        const cells: string[] = [];
-        const regex = /(?:^|,)(?:"([^"]*(?:""[^"]*)*)"|([^",]*))/g;
-        let match;
-        while ((match = regex.exec(line)) !== null) {
-          let val = match[1] !== undefined ? match[1].replace(/""/g, '"') : match[2];
-          cells.push((val || '').trim());
-        }
-        if (cells.length >= 2) {
-          const rowNik = cells[0];
-          if (rowNik && rowNik.toUpperCase() === cleanNik.toUpperCase()) {
-            const name = (cells[1] || '').toUpperCase();
-            const doj = cells[2] || '-';
-            return {
-              nik: rowNik,
-              name,
-              doj,
-              workTimeMonths: calculateWorkTimeMonths(doj),
-              status: 'ACTIVE'
-            };
-          }
-        }
-      }
-    }
-  } catch (gvizErr) {
-    console.warn('GViz CSV direct lookup failed:', gvizErr);
-  }
-
-  // 3. Tier 3: Direct Google Sheets API v4 fallback
-  try {
-    const apiKey = "AIzaSyBA08ZGyorJcsIXqe77sTuuNPxsOMWVabw";
-    const sheetId = "1tA8YyHxFr1xwGWvdwHLOXaF9q8SjgbDuxDinzuH6kag";
-    const sheetsUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/date_of_join!A1:E5000?key=${apiKey}`;
-    const res = await fetch(sheetsUrl);
-    if (res.ok) {
-      const json = await res.json();
-      const rows = json.values || [];
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        const rowNik = String(row[0] || '').trim();
-        if (rowNik.toUpperCase() === cleanNik.toUpperCase()) {
-          const name = String(row[1] || '').trim().toUpperCase();
-          const doj = String(row[2] || '').trim();
-          return {
-            nik: rowNik,
-            name,
-            doj,
-            workTimeMonths: calculateWorkTimeMonths(doj),
-            status: 'ACTIVE'
-          };
-        }
-      }
-    }
-  } catch (apiErr) {
-    console.warn('Direct Sheets API v4 lookup failed:', apiErr);
-  }
-
-  return null;
+  const { data, error } = await supabase.from('workers').select('*').ilike('nik', cleanNik).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const doj = data.date_of_join ? data.date_of_join.split('-').reverse().join('-') : '-';
+  return {
+    nik: data.nik,
+    name: String(data.nama || '').toUpperCase(),
+    doj,
+    workTimeMonths: calculateWorkTimeMonths(doj),
+    status: 'ACTIVE',
+  };
 }
 
 /**
@@ -1610,16 +1506,7 @@ export function generateByWorkerPlantingRow(
 const STORAGE_KEY_OPERATORS = "ie_custom_added_operators_v2";
 
 export function getCustomAddedOperatorsFromStorage(): any[] {
-  if (typeof window === "undefined" || !window.localStorage) return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_OPERATORS);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.warn("Gagal membaca custom operators dari localStorage:", e);
-    return [];
-  }
+  return []; // data hanya dari database
 }
 
 export function saveCustomAddedOperatorToStorage(operator: any): void {
@@ -1866,164 +1753,33 @@ export async function fetchOperatorsFromGViz(sheetId: string = "1tA8YyHxFr1xwGWv
 export async function appendOperatorToByWorker(
   operator: any,
   dateStr?: string
-): Promise<{ 
-  success: boolean; 
-  message: string; 
-  gasSuccess?: boolean; 
+): Promise<{
+  success: boolean;
+  message: string;
+  gasSuccess?: boolean;
   plantingResult?: ByWorkerPlantingResult;
-  row?: any[]; 
+  row?: any[];
 }> {
-  try {
-    const today = new Date();
-    const formattedTodayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const dateVal = dateStr || operator.date || operator.recordDate || formattedTodayYmd;
-
-    // 1. Susun baris 18 kolom & rumus penanaman standar
-    const plantingResult = generateByWorkerPlantingRow(operator, 19625, dateVal);
-
-    const payload = {
-      ...operator,
-      factory: plantingResult.factory,
-      line: plantingResult.line,
-      tableCode: plantingResult.tableCode,
-      styleNo: plantingResult.styleNo,
-      machineName: plantingResult.machineName,
-      machineCategory: plantingResult.machineCategory,
-      process: plantingResult.process,
-      points: plantingResult.points, // 0 TETAP 0
-      productionRate: plantingResult.productionRate,
-      meta: plantingResult.meta,
-      production: plantingResult.production,
-      status: 'ACTIVE',
-      date: dateVal,
-      rowValues: plantingResult.values,
-      rowFormulas: plantingResult.formulas,
-    };
-
-    // 2. SIMPAN KE LOCAL STORAGE (Jaminan data TIDAK PERNAH HILANG saat refresh)
-    saveCustomAddedOperatorToStorage({
-      ...payload,
-      id: operator.id || `op-${plantingResult.nik}-${Date.now()}`,
-    });
-
-    let networkSuccess = false;
-    let successMessage = "";
-
-    // 3. Coba kirim via Express Backend API Proxy
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch('/api/sheets/append-by-worker', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const json = await res.json();
-        if (json.success) {
-          networkSuccess = true;
-          successMessage = json.message || `Operator ${operator.name} berhasil ditanamkan ke datasheet by_worker`;
-        }
-      }
-    } catch (apiErr) {
-      // Backend proxy offline / Vercel static host
-    }
-
-    // 4. Fallback ke Google Apps Script Web App (Metode GET Query Params yang terbukti menanamkan baris ke by_worker)
-    if (!networkSuccess) {
-      const appendQueryParams = new URLSearchParams({
-        action: 'appendByWorker',
-        factory: String(operator.factory || "1").replace(/factory\s*/i, "").trim() || "1",
-        line: String(operator.line || "1").replace(/line\s*/i, "").trim() || "1",
-        tableCode: String(operator.tableCode || operator.table || "1").trim(),
-        date: String(operator.date || new Date().toISOString().split("T")[0]).trim(),
-        nik: String(operator.nik || "").trim(),
-        name: String(operator.name || "").trim().toUpperCase(),
-        doj: String(operator.doj || "-").trim(),
-        machineName: String(operator.machineName || operator.machine || "1Needle Lockstitch Auto Trim").trim(),
-        styleNo: String(operator.styleNo || operator.style || "NB17HQ271140").trim(),
-        process: String(operator.process || "SEWING").trim().toUpperCase(),
-        meta: String(operator.meta !== undefined ? operator.meta : 0),
-        production: String(operator.production !== undefined ? operator.production : 0),
-        productionRate: String(operator.productionRate !== undefined ? operator.productionRate : 0),
-        points: String(operator.points !== undefined && operator.points !== null ? operator.points : 0),
-        workMonth: String(operator.workTimeMonths || 1),
-        machineCategory: String(operator.machineCategory || "LOCKSTITCH").trim().toUpperCase(),
-        status: "ACTIVE",
-      });
-
-      const gasUrls = [
-        "https://script.google.com/macros/s/AKfycbxm5znvKT55ranZr-Zj5fnKejoelvuKkHQ1fQV-8UA_lRhtuTPMcmUFBH-xqN-kCVr3Dw/exec",
-        GAS_WEB_APP_URL,
-      ];
-
-      for (const url of gasUrls) {
-        // Metode Utama: GET dengan query parameter individual
-        try {
-          const directRes = await fetch(`${url}?${appendQueryParams.toString()}`, {
-            method: 'GET',
-          });
-
-          if (directRes.ok) {
-            const rawText = await directRes.text();
-            if (rawText && !rawText.trim().startsWith("<")) {
-              try {
-                const directJson = JSON.parse(rawText);
-                if (directJson.status === "success") {
-                  networkSuccess = true;
-                  successMessage = directJson.message || `Operator ${operator.name} berhasil ditanamkan ke baris sheet 'by_worker'!`;
-                  break;
-                }
-              } catch (e) {}
-            }
-          }
-        } catch (fetchErr) {
-          console.warn("Direct fetch GET to GAS encountered CORS/redirect, trying no-cors beacon:", fetchErr);
-        }
-
-        // Metode Tambahan: No-CORS GET & Image Beacon untuk memastikan terkirim di lingkungan browser Vercel
-        try {
-          await fetch(`${url}?${appendQueryParams.toString()}`, {
-            method: 'GET',
-            mode: 'no-cors',
-          });
-          networkSuccess = true;
-          successMessage = `Operator ${operator.name} (${plantingResult.nik}) berhasil dikirim & ditanamkan ke sheet 'by_worker' Google Sheet!`;
-          break;
-        } catch (noCorsErr) {
-          console.warn("No-cors fetch failed, trying Image Beacon:", noCorsErr);
-          if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
-            const beacon = new Image();
-            beacon.src = `${url}?${appendQueryParams.toString()}&_t=${Date.now()}`;
-            networkSuccess = true;
-            successMessage = `Operator ${operator.name} berhasil ditanamkan ke Google Sheet via Beacon!`;
-            break;
-          }
-        }
-      }
-    }
-
-    return {
-      success: true,
-      gasSuccess: networkSuccess,
-      message: networkSuccess 
-        ? successMessage 
-        : `Operator ${operator.name} (${plantingResult.nik}) berhasil disimpan di sistem lokal & rumus penanaman telah dibuat!`,
-      plantingResult,
-      row: plantingResult.values,
-    };
-  } catch (error: any) {
-    console.error("Gagal menanamkan operator ke by_worker:", error);
-    return {
-      success: false,
-      message: error.message || 'Gagal menanamkan operator ke datasheet by_worker',
-    };
-  }
+  const date = dateStr || operator.date || operator.recordDate
+    || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const p = generateByWorkerPlantingRow(operator, 0, date);
+  const { error } = await supabase.from('worker_performance').insert({
+    factory: p.factory,
+    line: p.line,
+    table_no: p.tableCode,
+    work_date: date,
+    nik: p.nik,
+    nama: p.name,
+    machine: p.machineName,
+    style_no: p.styleNo,
+    process: p.process,
+    meta: p.meta,
+    production: p.production,
+    production_rate: p.productionRate,
+    machine_category: p.machineCategory,
+    work_month_input: Math.round(Number(operator.workTimeMonths || operator.workMonth || 1)),
+  });
+  if (error) return { success: false, message: error.message };
+  return { success: true, message: `Operator ${p.name} (${p.nik}) tersimpan.`, plantingResult: p, row: p.values };
 }
 
