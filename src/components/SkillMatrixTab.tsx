@@ -436,7 +436,7 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       productionRate: 0,
       meta: 0,
       production: 0,
-      lockstitch: 0,
+      lockstitch: null,
       overlock: null,
       flatseam: null,
       special: null,
@@ -484,8 +484,6 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       rawPoints = formData.points;
     } else if (formData.points !== undefined && formData.points !== null && String(formData.points).trim() !== '') {
       rawPoints = parseInt(String(formData.points), 10);
-    } else if (formData.lockstitch !== undefined && formData.lockstitch !== null) {
-      rawPoints = Number(formData.lockstitch);
     } else {
       rawPoints = 0;
     }
@@ -533,13 +531,13 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       meta: targetMeta,
       production: actualProd,
       // Poin mesin individual
-      lockstitch: isLock ? finalPoint : (formData.lockstitch ?? null),
-      overlock: isOver ? finalPoint : (formData.overlock ?? null),
-      flatseam: isFlat ? finalPoint : (formData.flatseam ?? null),
-      special: isSpec ? finalPoint : (formData.special ?? null),
-      automate: isAuto ? finalPoint : (formData.automate ?? null),
-      buttonHole: isBH ? finalPoint : (formData.buttonHole ?? null),
-      buttonSet: isBS ? finalPoint : (formData.buttonSet ?? null),
+      lockstitch: isLock ? finalPoint : null,
+      overlock: isOver ? finalPoint : null,
+      flatseam: isFlat ? finalPoint : null,
+      special: isSpec ? finalPoint : null,
+      automate: isAuto ? finalPoint : null,
+      buttonHole: isBH ? finalPoint : null,
+      buttonSet: isBS ? finalPoint : null,
     };
 
     if (plantToByWorker) {
@@ -1720,7 +1718,6 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                           setFormData({
                             ...formData,
                             points: item.pt,
-                            lockstitch: item.pt === 0 ? 0 : item.pt,
                             productionRate: item.pt === 0 ? 0 : item.pt === 1 ? 60 : item.pt === 2 ? 80 : 92.44,
                             meta: item.pt === 0 ? 0 : 844,
                             production: item.pt === 0 ? 0 : item.pt === 1 ? 506 : item.pt === 2 ? 675 : 781,
@@ -1757,7 +1754,6 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                       setFormData({
                         ...formData,
                         points: safeNum, // Nilai 0 tersimpan sebagai 0
-                        lockstitch: safeNum,
                         productionRate: safeNum === 0 ? 0 : safeNum === 1 ? 60 : safeNum === 2 ? 80 : 92.44,
                         meta: safeNum === 0 ? 0 : 844,
                         production: safeNum === 0 ? 0 : safeNum === 1 ? 506 : safeNum === 2 ? 675 : 781,
