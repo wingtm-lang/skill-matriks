@@ -51,6 +51,7 @@ import {
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { fetchLatestStyle } from '../utils/latestStyle';
 import { classifyMachine } from '../utils/machineCategory';
+import { supabase } from '../utils/supabaseClient';
 import { OperatorDetailModal } from './OperatorDetailModal';
 import { prefetchOperatorHistory } from '../utils/styleHistory';
 import { useStyleHistoryText } from '../i18n/styleHistoryText';
@@ -127,6 +128,25 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
 
   // Form state for add/edit
   const [formData, setFormData] = useState<Partial<Operator>>({});
+
+  // Daftar mesin & kategori dari tabel `machines` di Supabase (dipakai pada form Tambah Operator)
+  const [machineList, setMachineList] = useState<{ machine: string; category: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { data, error } = await supabase.from('machines').select('machine, category').order('machine');
+      if (alive && !error && Array.isArray(data)) setMachineList(data as { machine: string; category: string }[]);
+    })();
+    return () => { alive = false; };
+  }, []);
+  const machineGroups = useMemo(() => {
+    const g = new Map<string, string[]>();
+    machineList.forEach((m) => {
+      if (!g.has(m.category)) g.set(m.category, []);
+      g.get(m.category)!.push(m.machine);
+    });
+    return Array.from(g.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [machineList]);
 
   // Style No otomatis = style terakhir yang berjalan di line yang dipilih pada form tambah operator
   const [styleAuto, setStyleAuto] = useState<{ status: 'idle' | 'loading' | 'ok' | 'none' | 'error'; style?: string; date?: string; reason?: 'outdated' | 'network' }>({ status: 'idle' });
@@ -427,8 +447,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
       workTimeMonths: 0,
       factory: cleanFac, // Kolom A murni (e.g. "1")
       line: cleanLine,   // Kolom B murni (e.g. "28" atau "1")
-      machineName: '1Needle Lockstitch Auto Trim',
-      machineCategory: 'LOCKSTITCH',
+      machineName: '',
+      machineCategory: '',
       styleNo: 'NB17HQ271140',
       tableCode: '1',
       process: 'SEWING',
@@ -463,6 +483,10 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
     e.preventDefault();
     if (!formData.name || !formData.nik) return;
     if (dojLookupStatus !== 'found' && !allowManualInput) {
+      return;
+    }
+    if (machineList.length > 0 && !machineList.some((m) => m.machine === formData.machineName)) {
+      setPlantToast({ type: 'warning', message: 'Pilih Machine Name dari daftar mesin.' });
       return;
     }
 
@@ -1606,6 +1630,54 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                   </div>
                 </div>
 
+                {isAddModalOpen && machineList.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {/* Nama Mesin: dari tabel machines (Supabase) */}
+                    <div>
+                      <label className="block text-[11px] text-[#607070] mb-1 font-semibold">
+                        {addOpT.machineNameLabel}:
+                      </label>
+                      <select
+                        required
+                        value={formData.machineName ?? ''}
+                        onChange={(e) => {
+                          const m = machineList.find((x) => x.machine === e.target.value);
+                          setFormData({
+                            ...formData,
+                            machineName: m ? m.machine : '',
+                            machineCategory: m ? m.category : '',
+                          });
+                        }}
+                        className="w-full bg-white border border-[#D0DCDC] rounded-xl px-3 py-2 text-xs font-semibold text-[#304848] focus:border-[#2AAFA3] cursor-pointer"
+                      >
+                        <option value="">-- Pilih mesin --</option>
+                        {machineGroups.map(([cat, names]) => (
+                          <optgroup key={cat} label={cat}>
+                            {names.map((n) => (
+                              <option key={n} value={n}>{n}</option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Kategori Mesin: otomatis dari mesin yang dipilih */}
+                    <div>
+                      <label className="block text-[11px] text-[#607070] mb-1 font-semibold">
+                        {addOpT.machineCatLabel}:
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        tabIndex={-1}
+                        value={formData.machineCategory ?? ''}
+                        placeholder="Otomatis dari mesin"
+                        className="w-full bg-[#F1F5F5] border border-[#D0DCDC] rounded-xl px-3 py-2 text-xs font-bold text-[#304848] cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* Nama Mesin (Kolom H) */}
                   <div>
@@ -1669,6 +1741,8 @@ export const SkillMatrixTab: React.FC<SkillMatrixTabProps> = ({
                     </select>
                   </div>
                 </div>
+                  </>
+                )}
 
                 {/* Proses (Kolom J) */}
                 <div>
