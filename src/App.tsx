@@ -6,7 +6,7 @@ import { SkillMatrixTab } from './components/SkillMatrixTab';
 import { MultiSkillDevelopmentTab } from './components/MultiSkillDevelopmentTab';
 import { OverallDashboardTab } from './components/OverallDashboardTab';
 import { UserSearchTab } from './components/UserSearchTab';
-import { UserManagementTab } from './components/UserManagementTab';
+import { AdminSettingsTab } from './components/AdminSettingsTab';
 import { CuttingTab } from './components/CuttingTab';
 import { StyleHistoryTab } from './components/StyleHistoryTab';
 import { LoginPage } from './components/LoginPage';
@@ -82,7 +82,7 @@ export default function App() {
   // jika sebelumnya bernilai 'All Factory', agar tidak menggabungkan Line 1 dari semua pabrik
   useEffect(() => {
     if (userRestrictedFactory) return;
-    if (activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting') {
+    if (activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'admin' && activeTab !== 'cutting') {
       if (!selectedFactory || /^all(\s*factory|\s*factories)?$/i.test(String(selectedFactory).trim())) {
         setSelectedFactory('Factory 1');
       }
@@ -345,7 +345,7 @@ export default function App() {
         )}
 
         {/* METRICS KPI SUMMARY ROW - Only displayed on line-specific tabs */}
-        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting' && activeTab !== 'styles' && (
+        {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'admin' && activeTab !== 'cutting' && activeTab !== 'styles' && (
           <MetricsOverview
             operators={displayedOperators}
             selectedLine={selectedLine}
@@ -465,8 +465,8 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'users' && currentUser && (
-            <UserManagementTab currentUser={currentUser} />
+          {activeTab === 'admin' && currentUser && (
+            <AdminSettingsTab currentUser={currentUser} />
           )}
         </div>
 

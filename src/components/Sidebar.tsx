@@ -10,7 +10,7 @@ import {
   Search,
   Scissors,
   Shirt,
-  Users,
+  Settings,
   User,
   LogOut,
   KeyRound
@@ -94,9 +94,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(isAdminMaster
       ? [
           {
-            id: 'users',
-            label: language === 'id' ? 'Manajemen Pengguna' : 'User Management',
-            icon: Users,
+            id: 'admin',
+            label: 'Admin Setting',
+            icon: Settings,
             badge: 'Admin',
             adminOnly: true,
           },

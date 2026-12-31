@@ -140,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Line Selector - only shown when on line-specific tabs */}
-          {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'users' && activeTab !== 'cutting' && (
+          {activeTab !== 'overall' && activeTab !== 'search' && activeTab !== 'admin' && activeTab !== 'cutting' && (
             <div className={`flex items-center space-x-1.5 border rounded-[10px] px-2.5 py-1.5 transition-colors ${
               normalizeFactoryName(selectedFactory).toLowerCase() === 'factory 3b'
                 ? 'bg-amber-50/70 border-amber-200 text-amber-800'
