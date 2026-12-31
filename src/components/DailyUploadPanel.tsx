@@ -147,8 +147,11 @@ export const DailyUploadPanel: React.FC<Props> = ({ defaultFactory }) => {
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-start gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-bold text-emerald-900">{fmt(done.inserted)} baris tersimpan (Factory {factory}, {date}).</p>
-                  {done.deleted > 0 && <p className="text-emerald-800 mt-0.5">{fmt(done.deleted)} baris lama pada tanggal itu diganti.</p>}
+                  <p className="font-bold text-emerald-900">
+                    Tersimpan (Factory {factory}, {date}): {fmt(done.inserted)} baris baru{done.updated > 0 ? `, ${fmt(done.updated)} baris diperbarui` : ''}.
+                  </p>
+                  {done.deleted > 0 && <p className="text-emerald-800 mt-0.5">{fmt(done.deleted)} baris lama pada tanggal itu dihapus (ganti total).</p>}
+                  {done.kept_rows > 0 && <p className="text-emerald-800 mt-0.5">{fmt(done.kept_rows)} baris lama yang tidak ada di file dibiarkan.</p>}
                 </div>
               </div>
               <div className="flex justify-end gap-2">
@@ -222,14 +225,34 @@ export const DailyUploadPanel: React.FC<Props> = ({ defaultFactory }) => {
 
                   {check && !checking && (
                     <div className="space-y-2.5">
+                      {check.existing > 0 && !replace && (
+                        <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2.5 text-sky-950 space-y-1">
+                          <p className="font-bold">
+                            Factory {factory} tanggal {date} sudah punya {fmt(check.existing)} baris. Data digabung:
+                          </p>
+                          <ul className="list-disc pl-5">
+                            <li><b>{fmt(check.new_rows)}</b> baris baru ditambahkan</li>
+                            <li><b>{fmt(check.changed_rows)}</b> baris yang sama diperbarui dengan isi file (isinya berbeda)</li>
+                            <li><b>{fmt(check.same_rows)}</b> baris sama persis, tidak diubah</li>
+                            <li><b>{fmt(check.kept_rows)}</b> baris lama yang tidak ada di file dibiarkan</li>
+                          </ul>
+                          <p className="text-[10px] text-sky-800">
+                            Baris dianggap sama bila Line, NIK, Style, Mesin, Process, dan Table sama. Bila hanya Table yang berbeda dan baris itu satu-satunya
+                            untuk operator dan proses tersebut, baris dianggap sama dan Table-nya diperbarui.
+                          </p>
+                        </div>
+                      )}
                       {check.existing > 0 && (
-                        <label className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer">
-                          <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="mt-0.5" />
-                          <span className="text-amber-900">
-                            Factory {factory} tanggal {date} sudah punya <b>{fmt(check.existing)} baris</b>. Centang untuk <b>menggantinya</b> dengan isi file ini
-                            (termasuk operator yang ditambahkan lewat Add Operator pada tanggal itu).
-                          </span>
-                        </label>
+                        <details className="text-[11px] text-[#607070]">
+                          <summary className="cursor-pointer font-semibold">Opsi lanjutan</summary>
+                          <label className="flex items-start gap-2 mt-1.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer text-amber-900">
+                            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="mt-0.5" />
+                            <span>
+                              Ganti total: <b>hapus semua {fmt(check.existing)} baris</b> factory {factory} tanggal {date} (termasuk yang tidak ada di file
+                              dan operator yang ditambahkan lewat Add Operator), lalu simpan isi file.
+                            </span>
+                          </label>
+                        </details>
                       )}
                       {check.error_count > 0 && (
                         <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-1">
@@ -266,7 +289,10 @@ export const DailyUploadPanel: React.FC<Props> = ({ defaultFactory }) => {
                 <button type="button" onClick={save} disabled={!check?.ok || checking || saving}
                   className="px-4 py-2 rounded-xl bg-[#D0A018] hover:bg-[#B88C10] text-white font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
                   {saving && <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                  Simpan {check?.ok ? `${fmt(check.rows)} baris` : ''}
+                  {!check?.ok ? 'Simpan'
+                    : replace ? `Ganti total (${fmt(check.rows)} baris)`
+                    : check.existing > 0 ? `Simpan (${fmt(check.new_rows)} baru, ${fmt(check.changed_rows)} diperbarui)`
+                    : `Simpan ${fmt(check.rows)} baris`}
                 </button>
               </div>
             </>

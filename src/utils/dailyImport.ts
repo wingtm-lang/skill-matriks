@@ -242,6 +242,11 @@ export interface ImportResult {
   existing: number;
   deleted: number;
   inserted: number;
+  updated: number;
+  new_rows: number; // baris file yang belum ada di database
+  changed_rows: number; // baris file yang ada di database tetapi isinya berbeda
+  same_rows: number; // baris file yang sama persis dengan database
+  kept_rows: number; // baris lama yang tidak ada di file (dibiarkan)
   error_count: number;
   warning_count: number;
   errors: string[];
